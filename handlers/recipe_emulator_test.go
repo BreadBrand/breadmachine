@@ -296,3 +296,31 @@ func TestDeleteRecipe_Emulator_Success_OwnerCanDelete(t *testing.T) {
 		t.Fatal("recipe should have been deleted")
 	}
 }
+
+func TestCreateRecipe_Emulator_Forbidden_NotAllowlisted(t *testing.T) {
+	requireEmulators(t)
+	token := mintOutsiderIDToken(t, "stranger-"+uuid.NewString())
+
+	req := httptest.NewRequest(http.MethodPost, "/api/recipes", bytes.NewReader([]byte(`{"title":"Spam Loaf"}`)))
+	req.Header.Set("Authorization", "Bearer "+token)
+	w := httptest.NewRecorder()
+	CreateRecipe(w, req)
+
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("status: want 401, got %d", w.Code)
+	}
+}
+
+func TestParseHandler_Emulator_Forbidden_NotAllowlisted(t *testing.T) {
+	requireEmulators(t)
+	token := mintOutsiderIDToken(t, "stranger-"+uuid.NewString())
+
+	req := httptest.NewRequest(http.MethodPost, "/api/recipes/parse", bytes.NewReader([]byte(`{"text":"500g flour"}`)))
+	req.Header.Set("Authorization", "Bearer "+token)
+	w := httptest.NewRecorder()
+	ParseHandler(w, req)
+
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("status: want 401, got %d", w.Code)
+	}
+}

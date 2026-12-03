@@ -2,8 +2,10 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"log"
 	"net/http"
+	"os"
 	"strings"
 
 	"cloud.google.com/go/firestore"
@@ -16,9 +18,34 @@ import (
 
 var client *firestore.Client
 var authClient *auth.Client
+var allowedUIDs map[string]struct{}
+
+func parseAllowedUIDs(raw string) (map[string]struct{}, error) {
+	uids := make(map[string]struct{})
+	for _, part := range strings.Split(raw, ",") {
+		if uid := strings.TrimSpace(part); uid != "" {
+			uids[uid] = struct{}{}
+		}
+	}
+	if len(uids) == 0 {
+		return nil, errors.New("OWNER_UIDS must list at least one Firebase UID")
+	}
+	return uids, nil
+}
+
+func isAllowedUID(uid string) bool {
+	_, ok := allowedUIDs[uid]
+	return ok
+}
 
 // InitFirebase initializes the Firebase Firestore client
 func InitFirebase() error {
+	uids, err := parseAllowedUIDs(os.Getenv("OWNER_UIDS"))
+	if err != nil {
+		return err
+	}
+	allowedUIDs = uids
+
 	opt := option.WithCredentialsFile("/etc/breadmachine/serviceAccountKey.json")
 	app, err := firebase.NewApp(context.Background(), nil, opt)
 	if err != nil {
@@ -51,6 +78,9 @@ func authenticate(r *http.Request) (uid string, ok bool) {
 	}
 	token, err := authClient.VerifyIDToken(r.Context(), tokenString)
 	if err != nil {
+		return "", false
+	}
+	if !isAllowedUID(token.UID) {
 		return "", false
 	}
 	return token.UID, true
