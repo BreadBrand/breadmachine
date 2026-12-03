@@ -27,6 +27,7 @@ func requireEmulators(t *testing.T) {
 		t.Skip("FIRESTORE_EMULATOR_HOST / FIREBASE_AUTH_EMULATOR_HOST not set — run via scripts/test-emulators.sh")
 	}
 	initEmulatorOnce.Do(func() {
+		os.Setenv("OWNER_UIDS", "emulator-owner")
 		if err := InitFirebase(); err != nil {
 			t.Fatalf("InitFirebase against emulators failed: %v", err)
 		}
@@ -42,6 +43,12 @@ func requireEmulators(t *testing.T) {
 // the emulator's signInWithCustomToken endpoint, which creates the user with
 // that exact uid if it doesn't already exist.
 func mintIDToken(t *testing.T, uid string) string {
+	t.Helper()
+	allowedUIDs[uid] = struct{}{}
+	return mintOutsiderIDToken(t, uid)
+}
+
+func mintOutsiderIDToken(t *testing.T, uid string) string {
 	t.Helper()
 
 	customToken, err := authClient.CustomToken(context.Background(), uid)

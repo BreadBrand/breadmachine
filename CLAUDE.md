@@ -25,7 +25,8 @@ Module path: `github.com/BreadBrand/breadmachine`.
 - Emulator-backed handler tests (`handlers/recipe_emulator_test.go`): `./scripts/test-emulators.sh` — spins up local Firestore + Auth emulators via `npx firebase-tools` (no global install, no real GCP project/credentials) and runs the handler tests against them. Requires Node/npm and a JDK on PATH. Skipped automatically (not failed) by plain `go test ./...` when the emulators aren't running.
 - Run locally: `go run main.go` — **requires** a Firebase service account key at the hardcoded path
   `/etc/breadmachine/serviceAccountKey.json` (see `handlers/firebase.go`); `InitFirebase` fatals without
-  it, so the server won't start.
+  it, so the server won't start. It also requires `OWNER_UIDS` (comma-separated Firebase UIDs) and
+  fatals if it is empty or unset.
 - Deploy: `./deploy-api.sh` — cross-compiles for linux/amd64, rsyncs the binary to
   `bbashein@gizmo:/opt/breadmachine-api`, and restarts `breadmachine.service` over SSH. This ships
   straight to the production server; treat it as a real deploy, not a build step.
@@ -49,6 +50,8 @@ itself — no manual method switches needed in handlers):
   protected route. It returns `(uid, ok)`; each caller still renders its own failure response (plain
   `http.Error` in `CreateRecipe` vs. the JSON envelope in `ParseHandler`/`DeleteRecipe`) since the two
   formats coexist in this codebase — see the error-envelope note in the API contract section.
+  `authenticate` also rejects any verified token whose UID is not in `OWNER_UIDS`, so signing up
+  with Firebase Auth does not grant write access; non-allowlisted callers get the same 401 as a bad token.
 - `recipe.go` — route handlers plus `normalizeIngredients`, which runs on every create: assigns a UUID
   per ingredient, canonicalizes the unit string, and fills in `Grams` (via `unitToGrams` for
   fixed-density units, `utility.LookupCountWeight` for "count" units, or leaves it if already set).
