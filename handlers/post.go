@@ -227,3 +227,88 @@ func GetPost(w http.ResponseWriter, r *http.Request) {
 	post.Tags = nonNilTags(post.Tags)
 	respondJSON(w, http.StatusOK, post)
 }
+
+func GetDraftPosts(w http.ResponseWriter, r *http.Request) {
+	if _, ok := authenticate(r); !ok {
+		writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to see your drafts.")
+		return
+	}
+	drafts, err := fetchPostsByStatus(r.Context(), models.PostStatusDraft)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to load drafts.")
+		return
+	}
+	sortByUpdatedAtDesc(drafts)
+	respondJSON(w, http.StatusOK, drafts)
+}
+
+func loadOwnedPost(w http.ResponseWriter, r *http.Request, uid string) (*firestore.DocumentRef, models.Post, bool) {
+	docRef := client.Collection(postsCollection).Doc(r.PathValue("id"))
+	snap, err := docRef.Get(r.Context())
+	if err != nil || !snap.Exists() {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "Post not found.")
+		return nil, models.Post{}, false
+	}
+	var post models.Post
+	if err := snap.DataTo(&post); err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Something went wrong.")
+		return nil, models.Post{}, false
+	}
+	if post.UserID != uid {
+		writeError(w, http.StatusForbidden, "FORBIDDEN", "You don't have permission to change this post.")
+		return nil, models.Post{}, false
+	}
+	post.ID = snap.Ref.ID
+	post.Tags = nonNilTags(post.Tags)
+	return docRef, post, true
+}
+
+func UpdatePost(w http.ResponseWriter, r *http.Request) {
+	uid, ok := authenticate(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to edit a post.")
+		return
+	}
+	docRef, post, ok := loadOwnedPost(w, r, uid)
+	if !ok {
+		return
+	}
+	req, ok := decodePostRequest(w, r)
+	if !ok {
+		return
+	}
+
+	now := time.Now()
+	post.Title = req.Title
+	post.Summary = req.Summary
+	post.Body = req.Body
+	post.Tags = req.Tags
+	post.Status = req.Status
+	post.UpdatedAt = now
+	if err := applyPublication(r.Context(), &post, now); err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to save the post.")
+		return
+	}
+	if _, err := docRef.Set(r.Context(), post); err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to save the post.")
+		return
+	}
+	respondJSON(w, http.StatusOK, post)
+}
+
+func DeletePost(w http.ResponseWriter, r *http.Request) {
+	uid, ok := authenticate(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to delete a post.")
+		return
+	}
+	docRef, _, ok := loadOwnedPost(w, r, uid)
+	if !ok {
+		return
+	}
+	if _, err := docRef.Delete(r.Context()); err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to delete the post.")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

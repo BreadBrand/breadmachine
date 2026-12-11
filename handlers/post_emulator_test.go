@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/BreadBrand/breadmachine/models"
 	"github.com/BreadBrand/breadmachine/utility"
@@ -219,5 +220,231 @@ func TestGetPost_Emulator_UnknownSlugIs404(t *testing.T) {
 
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("want 404, got %d", w.Code)
+	}
+}
+
+func updatePost(token, id string, body any) *httptest.ResponseRecorder {
+	req := postRequest(http.MethodPut, "/api/posts/"+id, token, body)
+	req.SetPathValue("id", id)
+	w := httptest.NewRecorder()
+	UpdatePost(w, req)
+	return w
+}
+
+func deletePost(token, id string) *httptest.ResponseRecorder {
+	req := postRequest(http.MethodDelete, "/api/posts/"+id, token, nil)
+	req.SetPathValue("id", id)
+	w := httptest.NewRecorder()
+	DeletePost(w, req)
+	return w
+}
+
+func listDrafts(token string) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	GetDraftPosts(w, postRequest(http.MethodGet, "/api/posts/drafts", token, nil))
+	return w
+}
+
+func decodePost(t *testing.T, w *httptest.ResponseRecorder) models.Post {
+	t.Helper()
+	var post models.Post
+	if err := json.NewDecoder(w.Body).Decode(&post); err != nil {
+		t.Fatalf("decode post: %v", err)
+	}
+	return post
+}
+
+func TestUpdatePost_Emulator_RejectsOtherCallers(t *testing.T) {
+	requireEmulators(t)
+	owner := mintIDToken(t, "post-owner")
+	otherOwner := mintIDToken(t, "post-other-owner")
+	outsider := mintOutsiderIDToken(t, "post-outsider")
+	post := writePost(t, owner, publishedRequest("Guarded "+uuid.NewString()))
+	edit := publishedRequest("Hijacked")
+
+	cases := []struct {
+		name  string
+		token string
+		want  int
+	}{
+		{"anonymous", "", http.StatusUnauthorized},
+		{"outsider", outsider, http.StatusUnauthorized},
+		{"another owner", otherOwner, http.StatusForbidden},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := updatePost(tc.token, post.ID, edit).Code; got != tc.want {
+				t.Fatalf("update: want %d, got %d", tc.want, got)
+			}
+			if got := deletePost(tc.token, post.ID).Code; got != tc.want {
+				t.Fatalf("delete: want %d, got %d", tc.want, got)
+			}
+		})
+	}
+	if getPublicPost(post.Slug).Code != http.StatusOK {
+		t.Fatalf("post should be untouched after rejected writes")
+	}
+}
+
+func TestUpdatePost_Emulator_UnknownIDIs404(t *testing.T) {
+	requireEmulators(t)
+	token := mintIDToken(t, "post-owner")
+
+	if got := updatePost(token, "missing-"+uuid.NewString(), publishedRequest("Ghost")).Code; got != http.StatusNotFound {
+		t.Fatalf("update: want 404, got %d", got)
+	}
+	if got := deletePost(token, "missing-"+uuid.NewString()).Code; got != http.StatusNotFound {
+		t.Fatalf("delete: want 404, got %d", got)
+	}
+}
+
+func TestUpdatePost_Emulator_InvalidBodyIs400(t *testing.T) {
+	requireEmulators(t)
+	token := mintIDToken(t, "post-owner")
+	post := writePost(t, token, publishedRequest("Validate "+uuid.NewString()))
+
+	if got := updatePost(token, post.ID, models.PostRequest{Title: "", Status: models.PostStatusDraft}).Code; got != http.StatusBadRequest {
+		t.Fatalf("want 400, got %d", got)
+	}
+}
+
+func TestUpdatePost_Emulator_KeepsSlugAndPublishedAtWhenTitleChanges(t *testing.T) {
+	requireEmulators(t)
+	token := mintIDToken(t, "post-owner")
+	original := writePost(t, token, publishedRequest("Original "+uuid.NewString()))
+
+	w := updatePost(token, original.ID, publishedRequest("Renamed "+uuid.NewString()))
+	if w.Code != http.StatusOK {
+		t.Fatalf("update: want 200, got %d: %s", w.Code, w.Body.String())
+	}
+	updated := decodePost(t, w)
+
+	if updated.Slug != original.Slug {
+		t.Errorf("slug changed from %q to %q", original.Slug, updated.Slug)
+	}
+	if !updated.PublishedAt.Truncate(time.Millisecond).Equal(original.PublishedAt.Truncate(time.Millisecond)) {
+		t.Errorf("publishedAt changed from %v to %v", original.PublishedAt, updated.PublishedAt)
+	}
+	if updated.UserID != original.UserID || updated.ID != original.ID {
+		t.Errorf("id or userId changed: %+v", updated)
+	}
+	if !strings.HasPrefix(updated.Title, "Renamed ") {
+		t.Errorf("title = %q", updated.Title)
+	}
+}
+
+func TestUpdatePost_Emulator_PublishingADraftAssignsSlugAndPublishedAt(t *testing.T) {
+	requireEmulators(t)
+	token := mintIDToken(t, "post-owner")
+	title := "Later published " + uuid.NewString()
+	draft := writePost(t, token, models.PostRequest{Title: title, Status: models.PostStatusDraft})
+
+	w := updatePost(token, draft.ID, publishedRequest(title))
+	if w.Code != http.StatusOK {
+		t.Fatalf("update: want 200, got %d: %s", w.Code, w.Body.String())
+	}
+	published := decodePost(t, w)
+
+	if published.Slug != utility.Slugify(title) || published.PublishedAt == nil {
+		t.Errorf("want slug %q and a publishedAt, got %+v", utility.Slugify(title), published)
+	}
+	if getPublicPost(published.Slug).Code != http.StatusOK {
+		t.Errorf("published post should be readable by slug")
+	}
+}
+
+func TestUpdatePost_Emulator_UnpublishedPostIsHiddenAndRepublishesUnderSameSlug(t *testing.T) {
+	requireEmulators(t)
+	token := mintIDToken(t, "post-owner")
+	title := "Pulled back " + uuid.NewString()
+	original := writePost(t, token, publishedRequest(title))
+
+	draftEdit := publishedRequest(title)
+	draftEdit.Status = models.PostStatusDraft
+	if got := updatePost(token, original.ID, draftEdit).Code; got != http.StatusOK {
+		t.Fatalf("unpublish: want 200, got %d", got)
+	}
+	if got := getPublicPost(original.Slug).Code; got != http.StatusNotFound {
+		t.Errorf("unpublished post by slug: want 404, got %d", got)
+	}
+	if _, listed := listedPosts(t)[original.ID]; listed {
+		t.Errorf("unpublished post leaked into the public list")
+	}
+
+	w := updatePost(token, original.ID, publishedRequest(title))
+	if w.Code != http.StatusOK {
+		t.Fatalf("republish: want 200, got %d", w.Code)
+	}
+	republished := decodePost(t, w)
+	if republished.Slug != original.Slug {
+		t.Errorf("slug changed on republish: %q to %q", original.Slug, republished.Slug)
+	}
+	if !republished.PublishedAt.Truncate(time.Millisecond).Equal(original.PublishedAt.Truncate(time.Millisecond)) {
+		t.Errorf("publishedAt changed on republish: %v to %v", original.PublishedAt, republished.PublishedAt)
+	}
+	if getPublicPost(original.Slug).Code != http.StatusOK {
+		t.Errorf("republished post should be readable again")
+	}
+}
+
+func TestDeletePost_Emulator_OwnerCanDelete(t *testing.T) {
+	requireEmulators(t)
+	token := mintIDToken(t, "post-owner")
+	post := writePost(t, token, publishedRequest("Short lived "+uuid.NewString()))
+
+	if got := deletePost(token, post.ID).Code; got != http.StatusNoContent {
+		t.Fatalf("want 204, got %d", got)
+	}
+	if got := getPublicPost(post.Slug).Code; got != http.StatusNotFound {
+		t.Errorf("deleted post by slug: want 404, got %d", got)
+	}
+}
+
+func TestGetDraftPosts_Emulator_RejectsNonOwners(t *testing.T) {
+	requireEmulators(t)
+	tokens := map[string]string{
+		"anonymous": "",
+		"outsider":  mintOutsiderIDToken(t, "post-outsider"),
+	}
+	for name, token := range tokens {
+		t.Run(name, func(t *testing.T) {
+			if got := listDrafts(token).Code; got != http.StatusUnauthorized {
+				t.Fatalf("want 401, got %d", got)
+			}
+		})
+	}
+}
+
+func TestGetDraftPosts_Emulator_OwnerSeesDraftsWithBodiesButNotPublished(t *testing.T) {
+	requireEmulators(t)
+	token := mintIDToken(t, "post-owner")
+	draft := writePost(t, token, models.PostRequest{
+		Title: "Visible draft " + uuid.NewString(), Body: "draft body", Status: models.PostStatusDraft,
+	})
+	published := writePost(t, token, publishedRequest("Not a draft "+uuid.NewString()))
+
+	w := listDrafts(token)
+	if w.Code != http.StatusOK {
+		t.Fatalf("want 200, got %d", w.Code)
+	}
+	var drafts []models.Post
+	if err := json.NewDecoder(w.Body).Decode(&drafts); err != nil {
+		t.Fatalf("decode drafts: %v", err)
+	}
+
+	foundDraft := false
+	for _, d := range drafts {
+		if d.ID == published.ID {
+			t.Errorf("published post appeared in the drafts list")
+		}
+		if d.ID == draft.ID {
+			foundDraft = true
+			if d.Body != "draft body" {
+				t.Errorf("draft body = %q", d.Body)
+			}
+		}
+	}
+	if !foundDraft {
+		t.Errorf("owner's draft missing from the drafts list")
 	}
 }
