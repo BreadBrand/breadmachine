@@ -1,11 +1,17 @@
 package handlers
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"sort"
 	"time"
 
+	"cloud.google.com/go/firestore"
+
 	"github.com/BreadBrand/breadmachine/models"
+	"github.com/BreadBrand/breadmachine/utility"
 )
 
 const postsCollection = "Posts"
@@ -66,4 +72,158 @@ func sortByUpdatedAtDesc(posts []models.Post) {
 	sort.SliceStable(posts, func(i, j int) bool {
 		return posts[i].UpdatedAt.After(posts[j].UpdatedAt)
 	})
+}
+
+const maxPostRequestBytes = 1 << 20
+
+func respondJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(v)
+}
+
+func slugTaken(ctx context.Context, slug string) (bool, error) {
+	docs, err := client.Collection(postsCollection).
+		WhereEntity(firestore.PropertyFilter{Path: "slug", Operator: "==", Value: slug}).
+		Limit(1).
+		Documents(ctx).
+		GetAll()
+	if err != nil {
+		return false, err
+	}
+	return len(docs) > 0, nil
+}
+
+func fetchPostsByStatus(ctx context.Context, status models.PostStatus) ([]models.Post, error) {
+	docs, err := client.Collection(postsCollection).
+		WhereEntity(firestore.PropertyFilter{Path: "status", Operator: "==", Value: string(status)}).
+		Documents(ctx).
+		GetAll()
+	if err != nil {
+		return nil, err
+	}
+	posts := make([]models.Post, 0, len(docs))
+	for _, doc := range docs {
+		var post models.Post
+		if err := doc.DataTo(&post); err != nil {
+			return nil, err
+		}
+		post.ID = doc.Ref.ID
+		post.Tags = nonNilTags(post.Tags)
+		posts = append(posts, post)
+	}
+	return posts, nil
+}
+
+func applyPublication(ctx context.Context, post *models.Post, now time.Time) error {
+	if post.Status != models.PostStatusPublished {
+		return nil
+	}
+	if post.Slug == "" {
+		slug, err := uniqueSlug(utility.Slugify(post.Title), func(candidate string) (bool, error) {
+			return slugTaken(ctx, candidate)
+		})
+		if err != nil {
+			return err
+		}
+		post.Slug = slug
+	}
+	if post.PublishedAt == nil {
+		post.PublishedAt = &now
+	}
+	return nil
+}
+
+func decodePostRequest(w http.ResponseWriter, r *http.Request) (models.PostRequest, bool) {
+	var req models.PostRequest
+	r.Body = http.MaxBytesReader(w, r.Body, maxPostRequestBytes)
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_INPUT", "The request body is not valid JSON.")
+		return req, false
+	}
+	normalized, err := req.Normalized()
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "INVALID_POST", err.Error())
+		return req, false
+	}
+	return normalized, true
+}
+
+func CreatePost(w http.ResponseWriter, r *http.Request) {
+	uid, ok := authenticate(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to write a post.")
+		return
+	}
+
+	req, ok := decodePostRequest(w, r)
+	if !ok {
+		return
+	}
+
+	now := time.Now()
+	docRef := client.Collection(postsCollection).NewDoc()
+	post := models.Post{
+		ID:        docRef.ID,
+		Title:     req.Title,
+		Summary:   req.Summary,
+		Body:      req.Body,
+		Tags:      req.Tags,
+		Status:    req.Status,
+		CreatedAt: now,
+		UpdatedAt: now,
+		UserID:    uid,
+	}
+	if err := applyPublication(r.Context(), &post, now); err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to save the post.")
+		return
+	}
+	if _, err := docRef.Set(r.Context(), post); err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to save the post.")
+		return
+	}
+	respondJSON(w, http.StatusCreated, post)
+}
+
+func GetPosts(w http.ResponseWriter, r *http.Request) {
+	posts, err := fetchPostsByStatus(r.Context(), models.PostStatusPublished)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to load posts.")
+		return
+	}
+	sortByPublishedAtDesc(posts)
+	items := make([]models.PostListItem, 0, len(posts))
+	for _, post := range posts {
+		items = append(items, toListItem(post))
+	}
+	respondJSON(w, http.StatusOK, items)
+}
+
+func GetPost(w http.ResponseWriter, r *http.Request) {
+	slug := r.PathValue("slug")
+	docs, err := client.Collection(postsCollection).
+		WhereEntity(firestore.PropertyFilter{Path: "slug", Operator: "==", Value: slug}).
+		Limit(1).
+		Documents(r.Context()).
+		GetAll()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to load the post.")
+		return
+	}
+	if len(docs) == 0 {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "Post not found.")
+		return
+	}
+	var post models.Post
+	if err := docs[0].DataTo(&post); err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to load the post.")
+		return
+	}
+	if post.Status != models.PostStatusPublished {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "Post not found.")
+		return
+	}
+	post.ID = docs[0].Ref.ID
+	post.Tags = nonNilTags(post.Tags)
+	respondJSON(w, http.StatusOK, post)
 }

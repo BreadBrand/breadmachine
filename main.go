@@ -23,6 +23,9 @@ func main() {
 	http.HandleFunc("POST /api/recipes/parse", handlers.ParseHandler)
 	http.HandleFunc("GET /api/recipes/{id}", handlers.GetRecipe)
 	http.HandleFunc("DELETE /api/recipes/{id}", handlers.DeleteRecipe)
+	http.HandleFunc("GET /api/posts", handlers.GetPosts)
+	http.HandleFunc("POST /api/posts", handlers.CreatePost)
+	http.HandleFunc("GET /api/posts/{slug}", handlers.GetPost)
 
 	//start the server
 	log.Println("server is running on port 8080...")
