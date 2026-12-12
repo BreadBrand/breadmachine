@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -446,5 +447,196 @@ func TestGetDraftPosts_Emulator_OwnerSeesDraftsWithBodiesButNotPublished(t *test
 	}
 	if !foundDraft {
 		t.Errorf("owner's draft missing from the drafts list")
+	}
+}
+
+func draftIDs(t *testing.T, token string) []string {
+	t.Helper()
+	w := listDrafts(token)
+	if w.Code != http.StatusOK {
+		t.Fatalf("list drafts: want 200, got %d", w.Code)
+	}
+	var drafts []models.Post
+	if err := json.NewDecoder(w.Body).Decode(&drafts); err != nil {
+		t.Fatalf("decode drafts: %v", err)
+	}
+	ids := make([]string, 0, len(drafts))
+	for _, d := range drafts {
+		ids = append(ids, d.ID)
+	}
+	return ids
+}
+
+func indexOf(ids []string, id string) int {
+	for i, candidate := range ids {
+		if candidate == id {
+			return i
+		}
+	}
+	return -1
+}
+
+func TestGetDraftPosts_Emulator_EachOwnerSeesOnlyTheirOwnDrafts(t *testing.T) {
+	requireEmulators(t)
+	first := mintIDToken(t, "post-owner")
+	second := mintIDToken(t, "post-other-owner")
+	firstDraft := writePost(t, first, models.PostRequest{Title: "First owner draft " + uuid.NewString(), Status: models.PostStatusDraft})
+	secondDraft := writePost(t, second, models.PostRequest{Title: "Second owner draft " + uuid.NewString(), Status: models.PostStatusDraft})
+	published := writePost(t, first, publishedRequest("Published "+uuid.NewString()))
+
+	firstIDs := draftIDs(t, first)
+	secondIDs := draftIDs(t, second)
+
+	if indexOf(firstIDs, firstDraft.ID) < 0 || indexOf(secondIDs, secondDraft.ID) < 0 {
+		t.Errorf("an owner is missing their own draft")
+	}
+	if indexOf(firstIDs, secondDraft.ID) >= 0 {
+		t.Errorf("first owner sees the second owner's draft")
+	}
+	if indexOf(secondIDs, firstDraft.ID) >= 0 {
+		t.Errorf("second owner sees the first owner's draft")
+	}
+	if indexOf(firstIDs, published.ID) >= 0 || indexOf(secondIDs, published.ID) >= 0 {
+		t.Errorf("published post appeared in a drafts list")
+	}
+}
+
+func assertNewestFirst(t *testing.T, ids []string, created []models.Post) {
+	t.Helper()
+	previous := -1
+	for i := len(created) - 1; i >= 0; i-- {
+		index := indexOf(ids, created[i].ID)
+		if index < 0 || index < previous {
+			t.Fatalf("want newest first, post %d at index %d after previous index %d", i, index, previous)
+		}
+		previous = index
+	}
+}
+
+func writeSpaced(t *testing.T, token string, count int, build func(string) models.PostRequest) []models.Post {
+	t.Helper()
+	created := make([]models.Post, 0, count)
+	for i := 0; i < count; i++ {
+		created = append(created, writePost(t, token, build(uuid.NewString())))
+		time.Sleep(10 * time.Millisecond)
+	}
+	return created
+}
+
+func TestGetPosts_Emulator_NewestPublishedFirst(t *testing.T) {
+	requireEmulators(t)
+	token := mintIDToken(t, "post-owner")
+	created := writeSpaced(t, token, 5, func(id string) models.PostRequest { return publishedRequest("Ordered " + id) })
+
+	w := httptest.NewRecorder()
+	GetPosts(w, httptest.NewRequest(http.MethodGet, "/api/posts", nil))
+	var items []map[string]any
+	if err := json.NewDecoder(w.Body).Decode(&items); err != nil {
+		t.Fatalf("decode post list: %v", err)
+	}
+	ids := make([]string, 0, len(items))
+	for _, item := range items {
+		id, _ := item["id"].(string)
+		ids = append(ids, id)
+	}
+
+	assertNewestFirst(t, ids, created)
+}
+
+func TestGetDraftPosts_Emulator_MostRecentlyUpdatedFirst(t *testing.T) {
+	requireEmulators(t)
+	token := mintIDToken(t, "post-owner")
+	created := writeSpaced(t, token, 5, func(id string) models.PostRequest {
+		return models.PostRequest{Title: "Ordered draft " + id, Status: models.PostStatusDraft}
+	})
+
+	assertNewestFirst(t, draftIDs(t, token), created)
+}
+
+func TestUpdatePost_Emulator_OwnershipIsCheckedBeforeTheBody(t *testing.T) {
+	requireEmulators(t)
+	owner := mintIDToken(t, "post-owner")
+	otherOwner := mintIDToken(t, "post-other-owner")
+	post := writePost(t, owner, publishedRequest("Not yours "+uuid.NewString()))
+
+	got := updatePost(otherOwner, post.ID, models.PostRequest{Title: "", Status: models.PostStatusDraft}).Code
+	if got != http.StatusForbidden {
+		t.Fatalf("want 403 for another owner with an invalid body, got %d", got)
+	}
+}
+
+func TestCreatePost_Emulator_RequestOverOneMebibyteIs400(t *testing.T) {
+	requireEmulators(t)
+	token := mintIDToken(t, "post-owner")
+	raw, _ := json.Marshal(publishedRequest("Padded " + uuid.NewString()))
+	padded := append(bytes.Repeat([]byte(" "), 1_200_000), raw...)
+	req := httptest.NewRequest(http.MethodPost, "/api/posts", bytes.NewReader(padded))
+	req.Header.Set("Authorization", "Bearer "+token)
+
+	w := httptest.NewRecorder()
+	CreatePost(w, req)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("want 400, got %d", w.Code)
+	}
+}
+
+func seedPostWithoutTags(t *testing.T, fields map[string]any) string {
+	t.Helper()
+	ref := client.Collection(postsCollection).NewDoc()
+	fields["id"] = ref.ID
+	if _, err := ref.Set(context.Background(), fields); err != nil {
+		t.Fatalf("seed post: %v", err)
+	}
+	return ref.ID
+}
+
+func assertEmptyTagsArray(t *testing.T, where string, item map[string]any) {
+	t.Helper()
+	tags, ok := item["tags"].([]any)
+	if !ok || len(tags) != 0 {
+		t.Errorf("%s: want tags to be an empty array, got %#v", where, item["tags"])
+	}
+}
+
+func TestReadPaths_Emulator_MissingTagsBecomeEmptyArray(t *testing.T) {
+	requireEmulators(t)
+	token := mintIDToken(t, "post-tagless-owner")
+	now := time.Now()
+	slug := "tagless-" + uuid.NewString()
+	publishedID := seedPostWithoutTags(t, map[string]any{
+		"slug": slug, "title": "Tagless", "summary": "s", "body": "b", "status": "published",
+		"createdAt": now, "updatedAt": now, "publishedAt": now, "userId": "post-tagless-owner",
+	})
+	draftID := seedPostWithoutTags(t, map[string]any{
+		"slug": "", "title": "Tagless draft", "summary": "", "body": "b", "status": "draft",
+		"createdAt": now, "updatedAt": now, "userId": "post-tagless-owner",
+	})
+
+	assertEmptyTagsArray(t, "list item", listedPosts(t)[publishedID])
+
+	single := getPublicPost(slug)
+	if single.Code != http.StatusOK {
+		t.Fatalf("get post: want 200, got %d", single.Code)
+	}
+	var detail map[string]any
+	if err := json.NewDecoder(single.Body).Decode(&detail); err != nil {
+		t.Fatalf("decode post: %v", err)
+	}
+	assertEmptyTagsArray(t, "single post", detail)
+
+	w := listDrafts(token)
+	var drafts []map[string]any
+	if err := json.NewDecoder(w.Body).Decode(&drafts); err != nil {
+		t.Fatalf("decode drafts: %v", err)
+	}
+	found := false
+	for _, d := range drafts {
+		if d["id"] == draftID {
+			found = true
+			assertEmptyTagsArray(t, "draft", d)
+		}
+	}
+	if !found {
+		t.Fatalf("seeded draft missing from the drafts list")
 	}
 }
