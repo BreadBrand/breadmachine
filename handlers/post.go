@@ -229,7 +229,8 @@ func GetPost(w http.ResponseWriter, r *http.Request) {
 }
 
 func GetDraftPosts(w http.ResponseWriter, r *http.Request) {
-	if _, ok := authenticate(r); !ok {
+	uid, ok := authenticate(r)
+	if !ok {
 		writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to see your drafts.")
 		return
 	}
@@ -238,8 +239,14 @@ func GetDraftPosts(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to load drafts.")
 		return
 	}
-	sortByUpdatedAtDesc(drafts)
-	respondJSON(w, http.StatusOK, drafts)
+	own := make([]models.Post, 0, len(drafts))
+	for _, draft := range drafts {
+		if draft.UserID == uid {
+			own = append(own, draft)
+		}
+	}
+	sortByUpdatedAtDesc(own)
+	respondJSON(w, http.StatusOK, own)
 }
 
 func loadOwnedPost(w http.ResponseWriter, r *http.Request, uid string) (*firestore.DocumentRef, models.Post, bool) {

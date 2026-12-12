@@ -45,7 +45,7 @@ itself — no manual method switches needed in handlers):
 - `DELETE /api/recipes/{id}` — Firebase-auth required, caller must own the recipe → `handlers.DeleteRecipe`
 - `GET /api/posts` — list published posts (no body), no auth → `handlers.GetPosts`
 - `POST /api/posts` — create, owner only → `handlers.CreatePost`
-- `GET /api/posts/drafts` — list draft posts, owner only → `handlers.GetDraftPosts`
+- `GET /api/posts/drafts` — list the caller's own draft posts, owner only → `handlers.GetDraftPosts`
 - `GET /api/posts/{slug}` — single published post by slug, no auth; drafts return `404` → `handlers.GetPost`
 - `PUT /api/posts/{id}` — update, owner only, caller must own the post → `handlers.UpdatePost`
 - `DELETE /api/posts/{id}` — owner only, caller must own the post → `handlers.DeletePost`
@@ -174,7 +174,7 @@ sends. Concrete mismatches, verified against the frontend hooks (`UseFetchRecipe
   requires the caller to own the recipe, or `403 FORBIDDEN`). `GET /api/recipes` (list) and
   `GET /api/recipes/{id}` (single) are unauthenticated by design. The posts routes follow the same
   rule: `GET /api/posts` and `GET /api/posts/{slug}` are public, while `POST /api/posts`,
-  `GET /api/posts/drafts`, `PUT /api/posts/{id}` and `DELETE /api/posts/{id}` need an owner token
+  `GET /api/posts/drafts` (the caller's own drafts only), `PUT /api/posts/{id}` and `DELETE /api/posts/{id}` need an owner token
   (update and delete also `403 FORBIDDEN` if the caller does not own the post). All post routes use the
   `{error, message}` JSON envelope; codes include `UNAUTHORIZED`, `INVALID_INPUT`, `INVALID_POST`,
   `NOT_FOUND`, `FORBIDDEN`, `INTERNAL_ERROR`.
