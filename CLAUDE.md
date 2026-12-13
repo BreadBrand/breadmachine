@@ -43,8 +43,8 @@ itself — no manual method switches needed in handlers):
 - `POST /api/recipes/parse` — Firebase-auth required → `handlers.ParseHandler`
 - `GET /api/recipes/{id}` — single by id, no auth → `handlers.GetRecipe`
 - `DELETE /api/recipes/{id}` — Firebase-auth required, caller must own the recipe → `handlers.DeleteRecipe`
-- `GET /api/posts` — list published posts (no body), no auth → `handlers.GetPosts`
-- `POST /api/posts` — create, owner only → `handlers.CreatePost`
+- `GET /api/posts` — list published posts (no body), no auth; optional `?category=bread|tech` filters (an empty value returns all, any other value returns `400` `INVALID_CATEGORY`) → `handlers.GetPosts`
+- `POST /api/posts` — create, owner only; `category` (`bread` or `tech`) is required, drafts included → `handlers.CreatePost`
 - `GET /api/posts/drafts` — list the caller's own draft posts, owner only → `handlers.GetDraftPosts`
 - `GET /api/posts/{slug}` — single published post by slug, no auth; drafts return `404` → `handlers.GetPost`
 - `PUT /api/posts/{id}` — update, owner only, caller must own the post → `handlers.UpdatePost`
@@ -66,10 +66,10 @@ itself — no manual method switches needed in handlers):
   unit system.
 - `post.go` — blog post handlers against the `Posts` collection. A post's slug is generated from the
   title (`utility.Slugify`) the first time it is saved as `published`, made unique with `-2`, `-3`
-  suffixes, with `drafts` reserved (it would collide with `GET /api/posts/drafts`); once set it never
+  suffixes, with `drafts` and `new` reserved (`drafts` would collide with `GET /api/posts/drafts`, `new` with the frontend editor route `/blog/new`); once set it never
   changes, even if the title is edited. Request validation lives in `models/post.go`. The list and
   drafts queries filter by status in Firestore and sort in Go (published by `publishedAt`, drafts by
-  `updatedAt`, newest first), so no composite index is needed.
+  `updatedAt`, newest first), so no composite index is needed. Every post has a required `category` (`bread` or `tech`, validated in `models/post.go`); the list endpoint filters by it in Go after the status query.
 - `parse.go` — thin wrapper around `internal/parser.Parse`; translates parser sentinel errors into the
   `{error, message}` JSON shape (see API contract).
 
