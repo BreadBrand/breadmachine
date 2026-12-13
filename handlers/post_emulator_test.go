@@ -31,11 +31,12 @@ func postRequest(method, path, token string, body any) *http.Request {
 
 func publishedRequest(title string) models.PostRequest {
 	return models.PostRequest{
-		Title:   title,
-		Summary: "A summary.",
-		Body:    "Some **body**.",
-		Tags:    []string{"go"},
-		Status:  models.PostStatusPublished,
+		Category: models.PostCategoryTech,
+		Title:    title,
+		Summary:  "A summary.",
+		Body:     "Some **body**.",
+		Tags:     []string{"go"},
+		Status:   models.PostStatusPublished,
 	}
 }
 
@@ -102,9 +103,9 @@ func TestCreatePost_Emulator_ValidationErrors(t *testing.T) {
 	token := mintIDToken(t, "post-owner")
 
 	cases := map[string]any{
-		"published without summary": models.PostRequest{Title: "No summary", Body: "x", Status: models.PostStatusPublished},
-		"unknown status":            models.PostRequest{Title: "Odd status", Status: "archived"},
-		"missing title":             models.PostRequest{Status: models.PostStatusDraft},
+		"published without summary": models.PostRequest{Category: models.PostCategoryTech, Title: "No summary", Body: "x", Status: models.PostStatusPublished},
+		"unknown status":            models.PostRequest{Category: models.PostCategoryTech, Title: "Odd status", Status: "archived"},
+		"missing title":             models.PostRequest{Category: models.PostCategoryTech, Status: models.PostStatusDraft},
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -131,7 +132,7 @@ func TestCreatePost_Emulator_DraftHasNoSlugAndIsNotPublic(t *testing.T) {
 	requireEmulators(t)
 	token := mintIDToken(t, "post-owner")
 
-	draft := writePost(t, token, models.PostRequest{Title: "Draft only " + uuid.NewString(), Status: models.PostStatusDraft})
+	draft := writePost(t, token, models.PostRequest{Category: models.PostCategoryTech, Title: "Draft only " + uuid.NewString(), Status: models.PostStatusDraft})
 
 	if draft.Slug != "" || draft.PublishedAt != nil {
 		t.Errorf("draft should have no slug or publishedAt, got slug=%q publishedAt=%v", draft.Slug, draft.PublishedAt)
@@ -304,7 +305,7 @@ func TestUpdatePost_Emulator_InvalidBodyIs400(t *testing.T) {
 	token := mintIDToken(t, "post-owner")
 	post := writePost(t, token, publishedRequest("Validate "+uuid.NewString()))
 
-	if got := updatePost(token, post.ID, models.PostRequest{Title: "", Status: models.PostStatusDraft}).Code; got != http.StatusBadRequest {
+	if got := updatePost(token, post.ID, models.PostRequest{Category: models.PostCategoryTech, Title: "", Status: models.PostStatusDraft}).Code; got != http.StatusBadRequest {
 		t.Fatalf("want 400, got %d", got)
 	}
 }
@@ -338,7 +339,7 @@ func TestUpdatePost_Emulator_PublishingADraftAssignsSlugAndPublishedAt(t *testin
 	requireEmulators(t)
 	token := mintIDToken(t, "post-owner")
 	title := "Later published " + uuid.NewString()
-	draft := writePost(t, token, models.PostRequest{Title: title, Status: models.PostStatusDraft})
+	draft := writePost(t, token, models.PostRequest{Category: models.PostCategoryTech, Title: title, Status: models.PostStatusDraft})
 
 	w := updatePost(token, draft.ID, publishedRequest(title))
 	if w.Code != http.StatusOK {
@@ -420,7 +421,8 @@ func TestGetDraftPosts_Emulator_OwnerSeesDraftsWithBodiesButNotPublished(t *test
 	requireEmulators(t)
 	token := mintIDToken(t, "post-owner")
 	draft := writePost(t, token, models.PostRequest{
-		Title: "Visible draft " + uuid.NewString(), Body: "draft body", Status: models.PostStatusDraft,
+		Category: models.PostCategoryTech,
+		Title:    "Visible draft " + uuid.NewString(), Body: "draft body", Status: models.PostStatusDraft,
 	})
 	published := writePost(t, token, publishedRequest("Not a draft "+uuid.NewString()))
 
@@ -480,8 +482,8 @@ func TestGetDraftPosts_Emulator_EachOwnerSeesOnlyTheirOwnDrafts(t *testing.T) {
 	requireEmulators(t)
 	first := mintIDToken(t, "post-owner")
 	second := mintIDToken(t, "post-other-owner")
-	firstDraft := writePost(t, first, models.PostRequest{Title: "First owner draft " + uuid.NewString(), Status: models.PostStatusDraft})
-	secondDraft := writePost(t, second, models.PostRequest{Title: "Second owner draft " + uuid.NewString(), Status: models.PostStatusDraft})
+	firstDraft := writePost(t, first, models.PostRequest{Category: models.PostCategoryTech, Title: "First owner draft " + uuid.NewString(), Status: models.PostStatusDraft})
+	secondDraft := writePost(t, second, models.PostRequest{Category: models.PostCategoryTech, Title: "Second owner draft " + uuid.NewString(), Status: models.PostStatusDraft})
 	published := writePost(t, first, publishedRequest("Published "+uuid.NewString()))
 
 	firstIDs := draftIDs(t, first)
@@ -547,7 +549,7 @@ func TestGetDraftPosts_Emulator_MostRecentlyUpdatedFirst(t *testing.T) {
 	requireEmulators(t)
 	token := mintIDToken(t, "post-owner")
 	created := writeSpaced(t, token, 5, func(id string) models.PostRequest {
-		return models.PostRequest{Title: "Ordered draft " + id, Status: models.PostStatusDraft}
+		return models.PostRequest{Category: models.PostCategoryTech, Title: "Ordered draft " + id, Status: models.PostStatusDraft}
 	})
 
 	assertNewestFirst(t, draftIDs(t, token), created)
@@ -559,7 +561,7 @@ func TestUpdatePost_Emulator_OwnershipIsCheckedBeforeTheBody(t *testing.T) {
 	otherOwner := mintIDToken(t, "post-other-owner")
 	post := writePost(t, owner, publishedRequest("Not yours "+uuid.NewString()))
 
-	got := updatePost(otherOwner, post.ID, models.PostRequest{Title: "", Status: models.PostStatusDraft}).Code
+	got := updatePost(otherOwner, post.ID, models.PostRequest{Category: models.PostCategoryTech, Title: "", Status: models.PostStatusDraft}).Code
 	if got != http.StatusForbidden {
 		t.Fatalf("want 403 for another owner with an invalid body, got %d", got)
 	}
@@ -638,5 +640,208 @@ func TestReadPaths_Emulator_MissingTagsBecomeEmptyArray(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("seeded draft missing from the drafts list")
+	}
+}
+
+func listPostsWithQuery(query string) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	GetPosts(w, httptest.NewRequest(http.MethodGet, "/api/posts"+query, nil))
+	return w
+}
+
+func listedCategories(t *testing.T, w *httptest.ResponseRecorder) map[string]string {
+	t.Helper()
+	if w.Code != http.StatusOK {
+		t.Fatalf("list posts: want 200, got %d: %s", w.Code, w.Body.String())
+	}
+	var items []map[string]any
+	if err := json.NewDecoder(w.Body).Decode(&items); err != nil {
+		t.Fatalf("decode post list: %v", err)
+	}
+	categories := make(map[string]string, len(items))
+	for _, item := range items {
+		id, _ := item["id"].(string)
+		category, _ := item["category"].(string)
+		categories[id] = category
+	}
+	return categories
+}
+
+func categorizedRequest(title string, category models.PostCategory) models.PostRequest {
+	req := publishedRequest(title)
+	req.Category = category
+	return req
+}
+
+func TestCreatePost_Emulator_RejectsMissingOrUnknownCategory(t *testing.T) {
+	requireEmulators(t)
+	token := mintIDToken(t, "post-owner")
+
+	for name, category := range map[string]models.PostCategory{"missing": "", "unknown": "cooking", "wrong case": "Bread"} {
+		t.Run(name, func(t *testing.T) {
+			req := publishedRequest("Bad category " + uuid.NewString())
+			req.Category = category
+			w := httptest.NewRecorder()
+			CreatePost(w, postRequest(http.MethodPost, "/api/posts", token, req))
+			if w.Code != http.StatusBadRequest {
+				t.Fatalf("want 400, got %d: %s", w.Code, w.Body.String())
+			}
+		})
+	}
+}
+
+func TestCreatePost_Emulator_DraftWithoutCategoryIs400(t *testing.T) {
+	requireEmulators(t)
+	token := mintIDToken(t, "post-owner")
+
+	w := httptest.NewRecorder()
+	CreatePost(w, postRequest(http.MethodPost, "/api/posts", token, models.PostRequest{Title: "No category", Status: models.PostStatusDraft}))
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("want 400, got %d", w.Code)
+	}
+}
+
+func TestPosts_Emulator_CategoryIsReturnedOnEveryReadPath(t *testing.T) {
+	requireEmulators(t)
+	token := mintIDToken(t, "post-owner")
+
+	published := writePost(t, token, categorizedRequest("Category reads "+uuid.NewString(), models.PostCategoryBread))
+	draft := writePost(t, token, models.PostRequest{
+		Title: "Category draft " + uuid.NewString(), Category: models.PostCategoryTech, Status: models.PostStatusDraft,
+	})
+
+	if published.Category != models.PostCategoryBread || draft.Category != models.PostCategoryTech {
+		t.Fatalf("create responses lost the category: %q, %q", published.Category, draft.Category)
+	}
+	if got := listedPosts(t)[published.ID]["category"]; got != "bread" {
+		t.Errorf("list category = %v, want bread", got)
+	}
+	if got := decodePost(t, getPublicPost(published.Slug)).Category; got != models.PostCategoryBread {
+		t.Errorf("single category = %q, want bread", got)
+	}
+	var drafts []models.Post
+	if err := json.NewDecoder(listDrafts(token).Body).Decode(&drafts); err != nil {
+		t.Fatalf("decode drafts: %v", err)
+	}
+	found := false
+	for _, d := range drafts {
+		if d.ID == draft.ID {
+			found = d.Category == models.PostCategoryTech
+		}
+	}
+	if !found {
+		t.Errorf("drafts response lost the category for %s", draft.ID)
+	}
+}
+
+func TestUpdatePost_Emulator_CanChangeTheCategoryAndRejectsAnInvalidOne(t *testing.T) {
+	requireEmulators(t)
+	token := mintIDToken(t, "post-owner")
+	post := writePost(t, token, categorizedRequest("Recategorize "+uuid.NewString(), models.PostCategoryBread))
+
+	w := updatePost(token, post.ID, categorizedRequest(post.Title, models.PostCategoryTech))
+	if w.Code != http.StatusOK {
+		t.Fatalf("want 200, got %d: %s", w.Code, w.Body.String())
+	}
+	if got := decodePost(t, w).Category; got != models.PostCategoryTech {
+		t.Errorf("category = %q, want tech", got)
+	}
+
+	if got := updatePost(token, post.ID, categorizedRequest(post.Title, "cooking")).Code; got != http.StatusBadRequest {
+		t.Errorf("invalid category on update: want 400, got %d", got)
+	}
+}
+
+func TestGetPosts_Emulator_FiltersByCategory(t *testing.T) {
+	requireEmulators(t)
+	token := mintIDToken(t, "post-owner")
+	bread := writePost(t, token, categorizedRequest("Filter bread "+uuid.NewString(), models.PostCategoryBread))
+	tech := writePost(t, token, categorizedRequest("Filter tech "+uuid.NewString(), models.PostCategoryTech))
+
+	breadOnly := listedCategories(t, listPostsWithQuery("?category=bread"))
+	if _, ok := breadOnly[bread.ID]; !ok {
+		t.Errorf("bread post missing from the bread filter")
+	}
+	if _, ok := breadOnly[tech.ID]; ok {
+		t.Errorf("tech post leaked into the bread filter")
+	}
+	for id, category := range breadOnly {
+		if category != "bread" {
+			t.Errorf("post %s in the bread filter has category %q", id, category)
+		}
+	}
+
+	techOnly := listedCategories(t, listPostsWithQuery("?category=tech"))
+	if _, ok := techOnly[tech.ID]; !ok {
+		t.Errorf("tech post missing from the tech filter")
+	}
+	if _, ok := techOnly[bread.ID]; ok {
+		t.Errorf("bread post leaked into the tech filter")
+	}
+}
+
+func TestGetPosts_Emulator_EmptyCategoryReturnsEverything(t *testing.T) {
+	requireEmulators(t)
+	token := mintIDToken(t, "post-owner")
+	bread := writePost(t, token, categorizedRequest("All bread "+uuid.NewString(), models.PostCategoryBread))
+	tech := writePost(t, token, categorizedRequest("All tech "+uuid.NewString(), models.PostCategoryTech))
+
+	all := listedCategories(t, listPostsWithQuery("?category="))
+	if _, ok := all[bread.ID]; !ok {
+		t.Errorf("bread post missing from the unfiltered list")
+	}
+	if _, ok := all[tech.ID]; !ok {
+		t.Errorf("tech post missing from the unfiltered list")
+	}
+}
+
+func TestGetPosts_Emulator_UnknownCategoryIs400(t *testing.T) {
+	requireEmulators(t)
+	for _, query := range []string{"?category=cooking", "?category=Bread", "?category=bread,tech"} {
+		t.Run(query, func(t *testing.T) {
+			w := listPostsWithQuery(query)
+			if w.Code != http.StatusBadRequest {
+				t.Fatalf("want 400, got %d: %s", w.Code, w.Body.String())
+			}
+			if !strings.Contains(w.Body.String(), "INVALID_CATEGORY") {
+				t.Errorf("body = %s, want INVALID_CATEGORY", w.Body.String())
+			}
+		})
+	}
+}
+
+func TestGetPosts_Emulator_LegacyPostWithoutCategoryListsButMatchesNoFilter(t *testing.T) {
+	requireEmulators(t)
+	now := time.Now()
+	id := seedPostWithoutTags(t, map[string]any{
+		"title":       "Legacy " + uuid.NewString(),
+		"slug":        "legacy-" + uuid.NewString(),
+		"summary":     "s",
+		"body":        "b",
+		"status":      "published",
+		"userId":      "post-owner",
+		"createdAt":   now,
+		"updatedAt":   now,
+		"publishedAt": now,
+	})
+
+	if _, ok := listedCategories(t, listPostsWithQuery(""))[id]; !ok {
+		t.Errorf("legacy post missing from the unfiltered list")
+	}
+	for _, query := range []string{"?category=bread", "?category=tech"} {
+		if _, ok := listedCategories(t, listPostsWithQuery(query))[id]; ok {
+			t.Errorf("legacy post matched %s", query)
+		}
+	}
+}
+
+func TestCreatePost_Emulator_TitleNewDoesNotTakeTheEditorSlug(t *testing.T) {
+	requireEmulators(t)
+	token := mintIDToken(t, "post-owner")
+
+	post := writePost(t, token, publishedRequest("New"))
+
+	if post.Slug == "new" || !strings.HasPrefix(post.Slug, "new-") {
+		t.Errorf("slug = %q, want new-<n>", post.Slug)
 	}
 }

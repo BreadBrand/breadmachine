@@ -16,7 +16,7 @@ import (
 
 const postsCollection = "Posts"
 
-var reservedSlugs = map[string]struct{}{"drafts": {}}
+var reservedSlugs = map[string]struct{}{"drafts": {}, "new": {}}
 
 func uniqueSlug(base string, isTaken func(string) (bool, error)) (string, error) {
 	candidate := base
@@ -52,6 +52,7 @@ func toListItem(p models.Post) models.PostListItem {
 		CreatedAt:   p.CreatedAt,
 		UpdatedAt:   p.UpdatedAt,
 		PublishedAt: p.PublishedAt,
+		Category:    p.Category,
 	}
 }
 
@@ -72,6 +73,16 @@ func sortByUpdatedAtDesc(posts []models.Post) {
 	sort.SliceStable(posts, func(i, j int) bool {
 		return posts[i].UpdatedAt.After(posts[j].UpdatedAt)
 	})
+}
+
+func filterByCategory(posts []models.Post, category models.PostCategory) []models.Post {
+	filtered := make([]models.Post, 0, len(posts))
+	for _, post := range posts {
+		if post.Category == category {
+			filtered = append(filtered, post)
+		}
+	}
+	return filtered
 }
 
 const maxPostRequestBytes = 1 << 20
@@ -173,6 +184,7 @@ func CreatePost(w http.ResponseWriter, r *http.Request) {
 		CreatedAt: now,
 		UpdatedAt: now,
 		UserID:    uid,
+		Category:  req.Category,
 	}
 	if err := applyPublication(r.Context(), &post, now); err != nil {
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to save the post.")
@@ -186,10 +198,24 @@ func CreatePost(w http.ResponseWriter, r *http.Request) {
 }
 
 func GetPosts(w http.ResponseWriter, r *http.Request) {
+	var category models.PostCategory
+	if raw := r.URL.Query().Get("category"); raw != "" {
+		parsed, ok := models.ParsePostCategory(raw)
+		if !ok {
+			writeError(w, http.StatusBadRequest, "INVALID_CATEGORY", "category must be bread or tech.")
+			return
+		}
+		category = parsed
+	}
+
 	posts, err := fetchPostsByStatus(r.Context(), models.PostStatusPublished)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to load posts.")
 		return
+	}
+
+	if category != "" {
+		posts = filterByCategory(posts, category)
 	}
 	sortByPublishedAtDesc(posts)
 	items := make([]models.PostListItem, 0, len(posts))
@@ -292,6 +318,7 @@ func UpdatePost(w http.ResponseWriter, r *http.Request) {
 	post.Tags = req.Tags
 	post.Status = req.Status
 	post.UpdatedAt = now
+	post.Category = req.Category
 	if err := applyPublication(r.Context(), &post, now); err != nil {
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to save the post.")
 		return
