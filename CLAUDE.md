@@ -22,7 +22,7 @@ Module path: `github.com/BreadBrand/breadmachine`.
 - Test one case: `go test ./internal/parser -run TestParseIngredients_Xyz`
 - Vet: `go vet ./...`
 - Live smoke test (hits real Firestore/Firebase Auth, no writes, no emulator): `go test -tags=live ./handlers/... -run TestLive_FirebaseAdminV4_Smoke` — requires the real service account key; not run as part of `go test ./...`.
-- Emulator-backed handler tests (`handlers/recipe_emulator_test.go`): `./scripts/test-emulators.sh` — spins up local Firestore + Auth emulators via `npx firebase-tools` (no global install, no real GCP project/credentials) and runs the handler tests against them. Requires Node/npm and a JDK on PATH. Skipped automatically (not failed) by plain `go test ./...` when the emulators aren't running.
+- Emulator-backed handler tests (`handlers/recipe_emulator_test.go`, `handlers/post_emulator_test.go`): `./scripts/test-emulators.sh` — spins up local Firestore + Auth emulators via `npx firebase-tools` (no global install, no real GCP project/credentials) and runs the handler tests against them. Requires Node/npm and a JDK on PATH. Skipped automatically (not failed) by plain `go test ./...` when the emulators aren't running.
 - Run locally: `go run main.go` — **requires** a Firebase service account key at the hardcoded path
   `/etc/breadmachine/serviceAccountKey.json` (see `handlers/firebase.go`); `InitFirebase` fatals without
   it, so the server won't start. It also requires `OWNER_UIDS` (comma-separated Firebase UIDs) and
@@ -33,7 +33,7 @@ Module path: `github.com/BreadBrand/breadmachine`.
 
 ## Architecture
 
-`main.go` registers five routes on the stdlib Go 1.22+ pattern-matching mux, one pattern per
+`main.go` registers eleven routes on the stdlib Go 1.22+ pattern-matching mux, one pattern per
 method+path combination (method-specific patterns take precedence over same-path wildcards, and a
 mismatched method on an otherwise-matching path gets an automatic `405` + `Allow` header from the mux
 itself — no manual method switches needed in handlers):
@@ -43,6 +43,12 @@ itself — no manual method switches needed in handlers):
 - `POST /api/recipes/parse` — Firebase-auth required → `handlers.ParseHandler`
 - `GET /api/recipes/{id}` — single by id, no auth → `handlers.GetRecipe`
 - `DELETE /api/recipes/{id}` — Firebase-auth required, caller must own the recipe → `handlers.DeleteRecipe`
+- `GET /api/posts` — list published posts (no body), no auth → `handlers.GetPosts`
+- `POST /api/posts` — create, owner only → `handlers.CreatePost`
+- `GET /api/posts/drafts` — list the caller's own draft posts, owner only → `handlers.GetDraftPosts`
+- `GET /api/posts/{slug}` — single published post by slug, no auth; drafts return `404` → `handlers.GetPost`
+- `PUT /api/posts/{id}` — update, owner only, caller must own the post → `handlers.UpdatePost`
+- `DELETE /api/posts/{id}` — owner only, caller must own the post → `handlers.DeletePost`
 
 **`handlers/`** — HTTP layer, one file per concern:
 - `firebase.go` — Firestore/Auth client init, direct Firestore reads/writes against the `Recipes`
@@ -58,6 +64,12 @@ itself — no manual method switches needed in handlers):
 - `normalize.go` — `convertToGrams`: once a recipe has *any* mass-unit ingredient ("gram-dominant"), every
   volume-unit ingredient with a known density gets rewritten to grams so the recipe has one consistent
   unit system.
+- `post.go` — blog post handlers against the `Posts` collection. A post's slug is generated from the
+  title (`utility.Slugify`) the first time it is saved as `published`, made unique with `-2`, `-3`
+  suffixes, with `drafts` reserved (it would collide with `GET /api/posts/drafts`); once set it never
+  changes, even if the title is edited. Request validation lives in `models/post.go`. The list and
+  drafts queries filter by status in Firestore and sort in Go (published by `publishedAt`, drafts by
+  `updatedAt`, newest first), so no composite index is needed.
 - `parse.go` — thin wrapper around `internal/parser.Parse`; translates parser sentinel errors into the
   `{error, message}` JSON shape (see API contract).
 
@@ -123,10 +135,11 @@ send `Authorization: Bearer <token>` like `UseCreateRecipe.ts` already does.
 
 ### Known gap: no recipe update endpoint
 
-There is no PUT/PATCH route anywhere in `main.go` — only create (`POST /api/recipes`), list
-(`GET /api/recipes`), single-recipe GET/DELETE, and parse. A saved recipe can currently only be created
-or deleted, never edited. If an "edit a saved recipe" feature is planned, that route and handler don't
-exist yet and need to be built from scratch.
+Recipes have no update route — only create (`POST /api/recipes`), list (`GET /api/recipes`),
+single-recipe GET/DELETE, and parse. A saved recipe can currently only be created or deleted, never
+edited. If an "edit a saved recipe" feature is planned, that route and handler don't exist yet and need
+to be built from scratch. Posts do have one (`PUT /api/posts/{id}`, `handlers.UpdatePost`), which is the
+only PUT route in `main.go`.
 
 ## API contract (for the frontend repo)
 
@@ -159,7 +172,12 @@ sends. Concrete mismatches, verified against the frontend hooks (`UseFetchRecipe
 - Auth: `Authorization: Bearer <Firebase ID token>` is required and verified server-side for
   `POST /api/recipes`, `POST /api/recipes/parse`, and `DELETE /api/recipes/{id}` (which additionally
   requires the caller to own the recipe, or `403 FORBIDDEN`). `GET /api/recipes` (list) and
-  `GET /api/recipes/{id}` (single) are unauthenticated by design.
+  `GET /api/recipes/{id}` (single) are unauthenticated by design. The posts routes follow the same
+  rule: `GET /api/posts` and `GET /api/posts/{slug}` are public, while `POST /api/posts`,
+  `GET /api/posts/drafts` (the caller's own drafts only), `PUT /api/posts/{id}` and `DELETE /api/posts/{id}` need an owner token
+  (update and delete also `403 FORBIDDEN` if the caller does not own the post). All post routes use the
+  `{error, message}` JSON envelope; codes include `UNAUTHORIZED`, `INVALID_INPUT`, `INVALID_POST`,
+  `NOT_FOUND`, `FORBIDDEN`, `INTERNAL_ERROR`.
 
 **Unit contract gotcha:** the frontend's `UNITS` constant (`types/dto.ts`) offers `"Tbls"` as a selectable
 unit, but neither the backend's canonical-unit table (`internal/parser/units.go` `unitCanonicals`) nor its
