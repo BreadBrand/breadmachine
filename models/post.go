@@ -15,6 +15,13 @@ const (
 	PostStatusPublished PostStatus = "published"
 )
 
+type PostCategory string
+
+const (
+	PostCategoryBread PostCategory = "bread"
+	PostCategoryTech  PostCategory = "tech"
+)
+
 const (
 	MaxPostTitleLength   = 150
 	MaxPostSummaryLength = 300
@@ -24,37 +31,40 @@ const (
 )
 
 type Post struct {
-	ID          string     `json:"id" firestore:"id"`
-	Slug        string     `json:"slug" firestore:"slug"`
-	Title       string     `json:"title" firestore:"title"`
-	Summary     string     `json:"summary" firestore:"summary"`
-	Body        string     `json:"body" firestore:"body"`
-	Tags        []string   `json:"tags" firestore:"tags"`
-	Status      PostStatus `json:"status" firestore:"status"`
-	CreatedAt   time.Time  `json:"createdAt" firestore:"createdAt"`
-	UpdatedAt   time.Time  `json:"updatedAt" firestore:"updatedAt"`
-	PublishedAt *time.Time `json:"publishedAt" firestore:"publishedAt"`
-	UserID      string     `json:"userId" firestore:"userId"`
+	ID          string       `json:"id" firestore:"id"`
+	Slug        string       `json:"slug" firestore:"slug"`
+	Title       string       `json:"title" firestore:"title"`
+	Summary     string       `json:"summary" firestore:"summary"`
+	Body        string       `json:"body" firestore:"body"`
+	Tags        []string     `json:"tags" firestore:"tags"`
+	Status      PostStatus   `json:"status" firestore:"status"`
+	CreatedAt   time.Time    `json:"createdAt" firestore:"createdAt"`
+	UpdatedAt   time.Time    `json:"updatedAt" firestore:"updatedAt"`
+	PublishedAt *time.Time   `json:"publishedAt" firestore:"publishedAt"`
+	UserID      string       `json:"userId" firestore:"userId"`
+	Category    PostCategory `json:"category" firestore:"category"`
 }
 
 type PostListItem struct {
-	ID          string     `json:"id"`
-	Slug        string     `json:"slug"`
-	Title       string     `json:"title"`
-	Summary     string     `json:"summary"`
-	Tags        []string   `json:"tags"`
-	Status      PostStatus `json:"status"`
-	CreatedAt   time.Time  `json:"createdAt"`
-	UpdatedAt   time.Time  `json:"updatedAt"`
-	PublishedAt *time.Time `json:"publishedAt"`
+	ID          string       `json:"id"`
+	Slug        string       `json:"slug"`
+	Title       string       `json:"title"`
+	Summary     string       `json:"summary"`
+	Tags        []string     `json:"tags"`
+	Status      PostStatus   `json:"status"`
+	CreatedAt   time.Time    `json:"createdAt"`
+	UpdatedAt   time.Time    `json:"updatedAt"`
+	PublishedAt *time.Time   `json:"publishedAt"`
+	Category    PostCategory `json:"category"`
 }
 
 type PostRequest struct {
-	Title   string     `json:"title"`
-	Summary string     `json:"summary"`
-	Body    string     `json:"body"`
-	Tags    []string   `json:"tags"`
-	Status  PostStatus `json:"status"`
+	Title    string       `json:"title"`
+	Summary  string       `json:"summary"`
+	Body     string       `json:"body"`
+	Tags     []string     `json:"tags"`
+	Status   PostStatus   `json:"status"`
+	Category PostCategory `json:"category"`
 }
 
 func (r PostRequest) Normalized() (PostRequest, error) {
@@ -79,6 +89,9 @@ func (r PostRequest) Normalized() (PostRequest, error) {
 	}
 	if utf8.RuneCountInString(r.Body) > MaxPostBodyLength {
 		return r, fmt.Errorf("body must be at most %d characters", MaxPostBodyLength)
+	}
+	if _, ok := ParsePostCategory(string(r.Category)); !ok {
+		return r, errors.New("category must be bread or tech")
 	}
 
 	switch r.Status {
@@ -118,4 +131,12 @@ func normalizePostTags(tags []string) ([]string, error) {
 		return nil, fmt.Errorf("at most %d tags are allowed", MaxPostTags)
 	}
 	return normalized, nil
+}
+
+func ParsePostCategory(value string) (PostCategory, bool) {
+	switch PostCategory(value) {
+	case PostCategoryBread, PostCategoryTech:
+		return PostCategory(value), true
+	}
+	return "", false
 }

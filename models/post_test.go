@@ -7,11 +7,12 @@ import (
 
 func validPostRequest() PostRequest {
 	return PostRequest{
-		Title:   "Learning Go",
-		Summary: "Notes on learning Go.",
-		Body:    "Hello **world**",
-		Tags:    []string{"go"},
-		Status:  PostStatusPublished,
+		Title:    "Learning Go",
+		Summary:  "Notes on learning Go.",
+		Body:     "Hello **world**",
+		Tags:     []string{"go"},
+		Status:   PostStatusPublished,
+		Category: PostCategoryTech,
 	}
 }
 
@@ -64,7 +65,7 @@ func TestPostRequestNormalized_NilTagsBecomeEmptySlice(t *testing.T) {
 }
 
 func TestPostRequestNormalized_DraftMayOmitSummaryAndBody(t *testing.T) {
-	req := PostRequest{Title: "Half-written", Status: PostStatusDraft}
+	req := PostRequest{Title: "Half-written", Status: PostStatusDraft, Category: PostCategoryBread}
 	if _, err := req.Normalized(); err != nil {
 		t.Fatalf("draft with only a title should be valid: %v", err)
 	}
@@ -95,6 +96,9 @@ func TestPostRequestNormalized_Rejects(t *testing.T) {
 			}
 		}},
 		{"tag too long", func(r *PostRequest) { r.Tags = []string{strings.Repeat("a", MaxPostTagLength+1)} }},
+		{"missing category", func(r *PostRequest) { r.Category = "" }},
+		{"unknown category", func(r *PostRequest) { r.Category = "cooking" }},
+		{"wrong-case category", func(r *PostRequest) { r.Category = "Bread" }},
 		{"missing status", func(r *PostRequest) { r.Status = "" }},
 		{"unknown status", func(r *PostRequest) { r.Status = "archived" }},
 		{"published without summary", func(r *PostRequest) { r.Summary = "  " }},
@@ -108,5 +112,46 @@ func TestPostRequestNormalized_Rejects(t *testing.T) {
 				t.Errorf("want an error, got nil")
 			}
 		})
+	}
+}
+
+func TestParsePostCategory(t *testing.T) {
+	cases := []struct {
+		input string
+		want  PostCategory
+		ok    bool
+	}{
+		{"bread", PostCategoryBread, true},
+		{"tech", PostCategoryTech, true},
+		{"", "", false},
+		{"Bread", "", false},
+		{"cooking", "", false},
+	}
+	for _, tc := range cases {
+		got, ok := ParsePostCategory(tc.input)
+		if got != tc.want || ok != tc.ok {
+			t.Errorf("ParsePostCategory(%q) = %q, %v; want %q, %v", tc.input, got, ok, tc.want, tc.ok)
+		}
+	}
+}
+
+func TestPostRequestNormalized_AcceptsEachCategory(t *testing.T) {
+	for _, category := range []PostCategory{PostCategoryBread, PostCategoryTech} {
+		req := validPostRequest()
+		req.Category = category
+		got, err := req.Normalized()
+		if err != nil {
+			t.Fatalf("category %q should be valid: %v", category, err)
+		}
+		if got.Category != category {
+			t.Errorf("category = %q, want %q", got.Category, category)
+		}
+	}
+}
+
+func TestPostRequestNormalized_DraftStillNeedsACategory(t *testing.T) {
+	req := PostRequest{Title: "Half-written", Status: PostStatusDraft}
+	if _, err := req.Normalized(); err == nil {
+		t.Fatal("a draft without a category should be rejected")
 	}
 }
