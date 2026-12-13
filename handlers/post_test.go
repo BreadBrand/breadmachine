@@ -62,6 +62,7 @@ func TestToListItem_DropsBodyAndDefaultsTags(t *testing.T) {
 	post := models.Post{
 		ID: "p1", Slug: "learning-go", Title: "Learning Go", Summary: "Notes.", Body: "secret body",
 		Tags: nil, Status: models.PostStatusPublished, PublishedAt: &published, UserID: "owner",
+		Category: models.PostCategoryBread,
 	}
 	item := toListItem(post)
 	if item.ID != "p1" || item.Slug != "learning-go" || item.Title != "Learning Go" || item.Summary != "Notes." {
@@ -72,6 +73,9 @@ func TestToListItem_DropsBodyAndDefaultsTags(t *testing.T) {
 	}
 	if item.PublishedAt == nil || !item.PublishedAt.Equal(published) {
 		t.Errorf("publishedAt not carried over: %v", item.PublishedAt)
+	}
+	if item.Category != models.PostCategoryBread {
+		t.Errorf("category = %q, want bread", item.Category)
 	}
 }
 
@@ -98,5 +102,32 @@ func TestSortByUpdatedAtDesc_NewestFirst(t *testing.T) {
 	sortByUpdatedAtDesc(posts)
 	if posts[0].ID != "b" {
 		t.Errorf("first = %s, want b", posts[0].ID)
+	}
+}
+
+func TestUniqueSlug_NeverReturnsNewBecauseItIsTheEditorRoute(t *testing.T) {
+	got, err := uniqueSlug("new", takenSet())
+	if err != nil || got != "new-2" {
+		t.Fatalf("got %q, %v; want new-2, nil", got, err)
+	}
+}
+
+func TestFilterByCategory_KeepsOnlyTheRequestedCategory(t *testing.T) {
+	posts := []models.Post{
+		{ID: "a", Category: models.PostCategoryBread},
+		{ID: "b", Category: models.PostCategoryTech},
+		{ID: "c", Category: ""},
+		{ID: "d", Category: models.PostCategoryBread},
+	}
+	got := filterByCategory(posts, models.PostCategoryBread)
+	if len(got) != 2 || got[0].ID != "a" || got[1].ID != "d" {
+		t.Fatalf("got %+v, want posts a and d", got)
+	}
+}
+
+func TestFilterByCategory_ReturnsAnEmptyNonNilSliceWhenNothingMatches(t *testing.T) {
+	got := filterByCategory([]models.Post{{ID: "a", Category: models.PostCategoryTech}}, models.PostCategoryBread)
+	if got == nil || len(got) != 0 {
+		t.Fatalf("got %#v, want an empty non-nil slice", got)
 	}
 }
