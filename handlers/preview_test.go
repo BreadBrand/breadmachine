@@ -1,6 +1,8 @@
 package handlers
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -102,5 +104,18 @@ func TestRenderBlogIndexPreview(t *testing.T) {
 	}
 	if strings.Contains(body, "article:section") {
 		t.Errorf("index preview should not emit article:section\n%s", body)
+	}
+}
+
+func TestGetBlogIndexPreview_IsNotPubliclyCacheable(t *testing.T) {
+	w := httptest.NewRecorder()
+	GetBlogIndexPreview(w, httptest.NewRequest(http.MethodGet, "/api/preview/blog", nil))
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("want 200, got %d", w.Code)
+	}
+	cacheControl := w.Header().Get("Cache-Control")
+	if !strings.Contains(cacheControl, "private") || strings.Contains(cacheControl, "public") {
+		t.Errorf("Cache-Control = %q, want a private directive so shared caches never store the bot page", cacheControl)
 	}
 }

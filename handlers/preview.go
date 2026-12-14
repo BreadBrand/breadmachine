@@ -17,6 +17,7 @@ const (
 	previewImageURL      = siteURL + "/images/og-image.jpg"
 	previewImageAlt      = "A rustic loaf of bread on a wooden board with a knife"
 	publicCacheControl   = "public, max-age=300"
+	privateCacheControl  = "private, max-age=300"
 	notFoundPreviewBody  = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Not found</title><meta name="robots" content="noindex"></head><body><h1>Not found</h1></body></html>`
 )
 
@@ -94,7 +95,7 @@ func renderBlogIndexPreview() ([]byte, error) {
 func writePreview(w http.ResponseWriter, status int, body []byte) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if status == http.StatusOK {
-		w.Header().Set("Cache-Control", publicCacheControl)
+		w.Header().Set("Cache-Control", privateCacheControl)
 	}
 	w.WriteHeader(status)
 	w.Write(body)
