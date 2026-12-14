@@ -33,7 +33,7 @@ Module path: `github.com/BreadBrand/breadmachine`.
 
 ## Architecture
 
-`main.go` registers eleven routes on the stdlib Go 1.22+ pattern-matching mux, one pattern per
+`main.go` registers fifteen routes on the stdlib Go 1.22+ pattern-matching mux, one pattern per
 method+path combination (method-specific patterns take precedence over same-path wildcards, and a
 mismatched method on an otherwise-matching path gets an automatic `405` + `Allow` header from the mux
 itself — no manual method switches needed in handlers):
@@ -49,6 +49,9 @@ itself — no manual method switches needed in handlers):
 - `GET /api/posts/{slug}` — single published post by slug, no auth; drafts return `404` → `handlers.GetPost`
 - `PUT /api/posts/{id}` — update, owner only, caller must own the post → `handlers.UpdatePost`
 - `DELETE /api/posts/{id}` — owner only, caller must own the post → `handlers.DeletePost`
+- `GET /api/preview/blog` and `GET /api/preview/blog/{$}` — HTML metadata page for the blog index, no auth → `handlers.GetBlogIndexPreview`
+- `GET /api/preview/blog/{slug}` — HTML metadata page (title, summary, category, Open Graph and Twitter tags) for one published post, no auth; drafts, unpublished and unknown slugs return `404`. Caddy routes link-preview bots on `/blog/*` here; humans never reach it. All text is escaped by `html/template` → `handlers.GetPostPreview`
+- `GET /sitemap.xml` — sitemap of the public pages and published posts, no auth → `handlers.GetSitemap`
 
 **`handlers/`** — HTTP layer, one file per concern:
 - `firebase.go` — Firestore/Auth client init, direct Firestore reads/writes against the `Recipes`

@@ -1,0 +1,128 @@
+package handlers
+
+import (
+	"bytes"
+	"html/template"
+	"net/http"
+	"net/url"
+
+	"github.com/BreadBrand/breadmachine/models"
+)
+
+const (
+	siteURL              = "https://bread-machine.dev"
+	siteName             = "The Bread Machine"
+	siteDescription      = "Convert dry-yeast bread recipes to sourdough, scale by baker's percentage, and manage bake-day scheduling."
+	blogIndexDescription = "Posts about baking bread and building software."
+	previewImageURL      = siteURL + "/images/og-image.jpg"
+	previewImageAlt      = "A rustic loaf of bread on a wooden board with a knife"
+	publicCacheControl   = "public, max-age=300"
+	notFoundPreviewBody  = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Not found</title><meta name="robots" content="noindex"></head><body><h1>Not found</h1></body></html>`
+)
+
+type previewPage struct {
+	Title        string
+	Description  string
+	CanonicalURL string
+	OGType       string
+	Section      string
+	SiteName     string
+	ImageURL     string
+	ImageAlt     string
+}
+
+var previewTemplate = template.Must(template.New("preview").Parse(`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{.Title}} · {{.SiteName}}</title>
+<meta name="description" content="{{.Description}}">
+<link rel="canonical" href="{{.CanonicalURL}}">
+<meta property="og:type" content="{{.OGType}}">
+<meta property="og:site_name" content="{{.SiteName}}">
+<meta property="og:title" content="{{.Title}}">
+<meta property="og:description" content="{{.Description}}">
+<meta property="og:url" content="{{.CanonicalURL}}">
+<meta property="og:image" content="{{.ImageURL}}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{{.ImageAlt}}">
+{{if .Section}}<meta property="article:section" content="{{.Section}}">
+{{end}}<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<h1>{{.Title}}</h1>
+<p>{{.Description}}</p>
+</body>
+</html>
+`))
+
+func renderPreview(page previewPage) ([]byte, error) {
+	page.SiteName = siteName
+	page.ImageURL = previewImageURL
+	page.ImageAlt = previewImageAlt
+	var buf bytes.Buffer
+	if err := previewTemplate.Execute(&buf, page); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func renderPostPreview(post models.Post) ([]byte, error) {
+	description := post.Summary
+	if description == "" {
+		description = siteDescription
+	}
+	return renderPreview(previewPage{
+		Title:        post.Title,
+		Description:  description,
+		CanonicalURL: siteURL + "/blog/" + url.PathEscape(post.Slug),
+		OGType:       "article",
+		Section:      string(post.Category),
+	})
+}
+
+func renderBlogIndexPreview() ([]byte, error) {
+	return renderPreview(previewPage{
+		Title:        "Blog",
+		Description:  blogIndexDescription,
+		CanonicalURL: siteURL + "/blog",
+		OGType:       "website",
+	})
+}
+
+func writePreview(w http.ResponseWriter, status int, body []byte) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if status == http.StatusOK {
+		w.Header().Set("Cache-Control", publicCacheControl)
+	}
+	w.WriteHeader(status)
+	w.Write(body)
+}
+
+func GetPostPreview(w http.ResponseWriter, r *http.Request) {
+	post, found, err := findPublishedPostBySlug(r.Context(), r.PathValue("slug"))
+	if err != nil {
+		http.Error(w, "Failed to load the post.", http.StatusInternalServerError)
+		return
+	}
+	if !found {
+		writePreview(w, http.StatusNotFound, []byte(notFoundPreviewBody))
+		return
+	}
+	body, err := renderPostPreview(post)
+	if err != nil {
+		http.Error(w, "Failed to render the preview.", http.StatusInternalServerError)
+		return
+	}
+	writePreview(w, http.StatusOK, body)
+}
+
+func GetBlogIndexPreview(w http.ResponseWriter, r *http.Request) {
+	body, err := renderBlogIndexPreview()
+	if err != nil {
+		http.Error(w, "Failed to render the preview.", http.StatusInternalServerError)
+		return
+	}
+	writePreview(w, http.StatusOK, body)
+}
