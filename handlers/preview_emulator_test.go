@@ -81,3 +81,28 @@ func TestEmulator_PostPreview_UnknownAndReservedSlugsReturn404(t *testing.T) {
 		}
 	}
 }
+
+func TestEmulator_Sitemap_ListsOnlyPublishedPosts(t *testing.T) {
+	requireEmulators(t)
+	token := mintIDToken(t, "emulator-owner")
+	listed := writePost(t, token, publishedRequest("Listed "+uuid.NewString()))
+	pulled := writePost(t, token, publishedRequest("Pulled "+uuid.NewString()))
+	unpublish(t, token, pulled)
+
+	w := httptest.NewRecorder()
+	GetSitemap(w, httptest.NewRequest(http.MethodGet, "/sitemap.xml", nil))
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("want 200, got %d: %s", w.Code, w.Body.String())
+	}
+	if got := w.Header().Get("Content-Type"); !strings.HasPrefix(got, "application/xml") {
+		t.Errorf("content type = %q, want application/xml", got)
+	}
+	body := w.Body.String()
+	if !strings.Contains(body, "/blog/"+listed.Slug+"<") {
+		t.Errorf("sitemap is missing the published post %s", listed.Slug)
+	}
+	if strings.Contains(body, pulled.Slug) {
+		t.Errorf("sitemap lists the unpublished post %s", pulled.Slug)
+	}
+}
