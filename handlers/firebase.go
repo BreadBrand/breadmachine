@@ -86,15 +86,6 @@ func authenticate(r *http.Request) (uid string, ok bool) {
 	return token.UID, true
 }
 
-// SaveRecipe saves a recipe to Firebase
-func SaveRecipe(recipe models.Recipe) (string, error) {
-	docRef, _, err := client.Collection("Recipes").Add(context.Background(), recipe)
-	if err != nil {
-		return "", err
-	}
-	return docRef.ID, nil
-}
-
 // FetchAllRecipesFromFirebase retrieves all recipes from Firestore
 func FetchAllRecipesFromFirebase() ([]models.Recipe, error) {
 	var recipes []models.Recipe
