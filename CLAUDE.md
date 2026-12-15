@@ -121,6 +121,12 @@ table, or baker's-percentage logic. It only knows text/regexp/stdlib and its own
 math happen afterward, in the save path. If a change to the parser needs any of those, the logic belongs
 in `handlers/recipe.go` or `models/recipe.go` instead.
 
+The one exception is `internal/bakersmath`, a dependency-free leaf package holding the flour rules: which
+ingredient names count as the baker's-math base, and which phase names always, never or conditionally count
+as flour. `internal/parser` uses it to route ingredients into dough versus other, and
+`models.CalculateBakerPercentages` uses it for the percentages. Both used to carry hand-synced copies of
+these lists. The parser still does no gram, density or percentage calculation.
+
 ### Fixed: single-recipe GET/DELETE routing and delete auth
 
 `RecipeHandler` used to extract the path id via `strings.TrimPrefix(r.URL.Path, "/recipes/")` while the

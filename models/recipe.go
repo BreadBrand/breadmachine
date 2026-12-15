@@ -1,9 +1,10 @@
 package models
 
 import (
-	"regexp"
 	"strings"
 	"time"
+
+	"github.com/BreadBrand/breadmachine/internal/bakersmath"
 )
 
 type Phase string
@@ -61,41 +62,6 @@ type Recipe struct {
 	YeastType        YeastType    `json:"yeastType,omitempty" firestore:"yeastType,omitempty"`
 }
 
-// baseIngredientKeywords lists ingredient name substrings that serve as the
-// baker's-math base (100%) in specialty breads. "flour" covers the common case;
-// the rest handle grain-free and legume-based recipes.
-var baseIngredientKeywords = []string{
-	"flour",
-	"lentil",
-	"oat",
-	"cauliflower",
-	"chickpea",
-	"tapioca",
-}
-
-func isBaseIngredient(name string) bool {
-	lower := strings.ToLower(name)
-	for _, kw := range baseIngredientKeywords {
-		if strings.Contains(lower, kw) {
-			return true
-		}
-	}
-	return false
-}
-
-// explicitFlourPhases are phase names known to always contribute to baker's-% flour totals,
-// regardless of content. Mirrors internal/parser/ingredients.go's identical map by hand —
-// models doesn't import internal/parser (or vice versa), so keep these in sync manually.
-var explicitFlourPhases = map[string]bool{
-	"dough": true, "": true, "starter build": true, "levain": true, "starter": true,
-	"pre-ferment": true, "final dough": true, "scald": true, "tangzhong": true, "yudane": true,
-}
-
-// reExplicitNonFlourPhase matches phase names known to never contribute to baker's-% flour
-// totals as a whole word within the phase name. Mirrors internal/parser/ingredients.go's
-// identical pattern.
-var reExplicitNonFlourPhase = regexp.MustCompile(`(?i)\b(topping|filling|sauce|pesto)\b`)
-
 // CalculateBakerPercentages computes baker's percentages in place for the given
 // ingredients. Call sites should pass DoughIngredients only — OtherIngredients
 // (toppings, fillings) are not part of baker's math. Base weight is the sum of any
@@ -107,7 +73,7 @@ func CalculateBakerPercentages(ingredients []Ingredient) {
 
 	var totalBase float64
 	for _, ing := range ingredients {
-		if flourPhase[phaseKey(ing.Phase)] && isBaseIngredient(ing.IngredientName) {
+		if flourPhase[phaseKey(ing.Phase)] && bakersmath.IsBaseIngredient(ing.IngredientName) {
 			totalBase += ing.Grams
 		}
 	}
@@ -130,13 +96,15 @@ func classifyFlourPhases(ingredients []Ingredient) map[string]bool {
 	flourPhase := make(map[string]bool)
 	for _, ing := range ingredients {
 		key := phaseKey(ing.Phase)
-		switch {
-		case explicitFlourPhases[key]:
+		switch bakersmath.RuleFor(string(ing.Phase)) {
+		case bakersmath.AlwaysFlour:
 			flourPhase[key] = true
-		case reExplicitNonFlourPhase.MatchString(string(ing.Phase)):
+		case bakersmath.NeverFlour:
 			flourPhase[key] = false
-		case isBaseIngredient(ing.IngredientName):
-			flourPhase[key] = true
+		default:
+			if bakersmath.IsBaseIngredient(ing.IngredientName) {
+				flourPhase[key] = true
+			}
 		}
 	}
 	return flourPhase

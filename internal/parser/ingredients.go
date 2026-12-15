@@ -3,6 +3,8 @@ package parser
 import (
 	"regexp"
 	"strings"
+
+	"github.com/BreadBrand/breadmachine/internal/bakersmath"
 )
 
 var (
@@ -25,49 +27,20 @@ var noQtyPatterns = []*regexp.Regexp{
 
 var adjectivePrefixes = []string{"bubbly", "active", "ripe", "fresh", "large", "medium", "small"}
 
-// explicitFlourPhases are phase names known to always contribute to baker's-% flour totals,
-// regardless of their ingredient content. Unchanged from the old doughPhases allow-list.
-var explicitFlourPhases = map[string]bool{
-	"dough":         true,
-	"":              true,
-	"starter build": true,
-	"levain":        true,
-	"starter":       true,
-	"pre-ferment":   true,
-	"final dough":   true,
-	"scald":         true,
-	"tangzhong":     true,
-	"yudane":        true,
-}
-
-// reExplicitNonFlourPhase matches phase names known to never contribute to baker's-% flour
-// totals as a whole word within the phase name (e.g. "Streusel Topping" matches "topping"),
-// not just when the phase name equals one of these words exactly.
-var reExplicitNonFlourPhase = regexp.MustCompile(`(?i)\b(topping|filling|sauce|pesto)\b`)
-
-// baseIngredientKeywords mirrors models.baseIngredientKeywords (models/recipe.go). Kept as a
-// small local copy since internal/parser deliberately doesn't import models (pure text→DTO layer,
-// no persistence-model dependency) — see Global Constraints in the plan this task came from.
-var baseIngredientKeywords = []string{"flour", "lentil", "oat", "cauliflower", "chickpea", "tapioca"}
-
 // classifyPhase decides whether a group counts toward baker's-% flour totals. Tier 1/2 are
 // exact, pre-existing, hardcoded phase names (case-insensitive). Tier 3 — anything else, e.g. an
 // arbitrary header like "Stiff Sweet Starter" or "Roasted Pepper" — is decided by content: does
 // any ingredient in the group actually look like flour, not by guessing from the header text.
 func classifyPhase(phase string, dtos []IngredientDTO) bool {
-	lower := strings.ToLower(phase)
-	if explicitFlourPhases[lower] {
+	switch bakersmath.RuleFor(phase) {
+	case bakersmath.AlwaysFlour:
 		return true
-	}
-	if reExplicitNonFlourPhase.MatchString(phase) {
+	case bakersmath.NeverFlour:
 		return false
 	}
 	for _, d := range dtos {
-		name := strings.ToLower(d.IngredientName)
-		for _, kw := range baseIngredientKeywords {
-			if strings.Contains(name, kw) {
-				return true
-			}
+		if bakersmath.IsBaseIngredient(d.IngredientName) {
+			return true
 		}
 	}
 	return false
