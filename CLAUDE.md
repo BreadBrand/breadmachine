@@ -115,11 +115,12 @@ scripts that used to live here have been run and removed; they remain in git his
 ### Architectural boundary: `internal/parser`
 
 Per the parser engine design docs (`.claude/recipe_parser_engine_*.md`, gitignored — local reference
-only): `internal/parser` must never import Firestore, HTTP context, auth tokens, `userId`, the density
-table, or baker's-percentage logic. It only knows text/regexp/stdlib and its own DTOs
-(`RecipeDTO`/`SectionMap`/`IngredientDTO`). All gram calculation, density lookups, and baker's-percentage
-math happen afterward, in the save path. If a change to the parser needs any of those, the logic belongs
-in `handlers/recipe.go` or `models/recipe.go` instead.
+only): `internal/parser` must never import Firestore, HTTP context, auth tokens, `userId` or the density
+table, and must never calculate grams, densities or baker's percentages. The test is whether every parser
+function can be tested with plain `go test` and a string input. It only knows text/regexp/stdlib, its own
+DTOs (`RecipeDTO`/`SectionMap`/`IngredientDTO`) and the dependency-free `internal/bakersmath` rules below.
+All gram calculation, density lookups, and baker's-percentage math happen afterward, in the save path.
+If a change to the parser needs any of those, the logic belongs in `handlers/recipe.go` or `models/recipe.go` instead.
 
 The one exception is `internal/bakersmath`, a dependency-free leaf package holding the flour rules: which
 ingredient names count as the baker's-math base, and which phase names always, never or conditionally count
