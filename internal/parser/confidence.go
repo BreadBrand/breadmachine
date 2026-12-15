@@ -29,23 +29,21 @@ func scoreIngredients(dto RecipeDTO) float32 {
 	}
 
 	score := float32(1.0)
-
 	switch {
 	case total < 3:
-		score = min(score, 0.5)
+		score = 0.5
 	case total < 5:
-		score = min(score, 0.7)
+		score = 0.7
 	}
 
-	all := make([]IngredientDTO, 0, len(dto.DoughIngredients)+len(dto.OtherIngredients))
-	all = append(all, dto.DoughIngredients...)
-	all = append(all, dto.OtherIngredients...)
-	for _, ing := range all {
-		if !ing.ParseOK {
-			score = min(score, 0.7)
-		}
-		if IsUnsupportedYeast(ing.IngredientName) {
-			score = min(score, 0.4)
+	for _, ings := range [][]IngredientDTO{dto.DoughIngredients, dto.OtherIngredients} {
+		for _, ing := range ings {
+			if !ing.ParseOK {
+				score = min(score, 0.7)
+			}
+			if IsUnsupportedYeast(ing.IngredientName) {
+				score = min(score, 0.4)
+			}
 		}
 	}
 

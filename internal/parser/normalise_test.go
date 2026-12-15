@@ -360,3 +360,25 @@ func TestNormalise_MetadataLabelDoesNotSwallowSectionHeader(t *testing.T) {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
 	}
 }
+
+func TestNormalise_InlineMetadata_ScalingArtifactRemovedBeforeSplitting(t *testing.T) {
+	got, _ := Normalise("Prep Time: 10 mins Yield: 2x")
+	if got != "Prep Time: 10 mins Yield:" {
+		t.Errorf("got %q, want the line kept whole once the scaling artifact leaves only one metadata pair", got)
+	}
+}
+
+func TestNormalise_InlineMetadata_ScalingArtifactElsewhereStillSplits(t *testing.T) {
+	got, _ := Normalise("Prep Time: 10 mins Cook Time: 5 mins 2x")
+	lines := strings.Split(got, "\n")
+	if len(lines) != 2 || lines[0] != "Prep Time: 10 mins" || lines[1] != "Cook Time: 5 mins" {
+		t.Errorf("got %q, want two split lines", got)
+	}
+}
+
+func TestNormalise_TrailingAsteriskLeavesNoTrailingSpace(t *testing.T) {
+	got, _ := Normalise("Simple Loaf\n500 g flour *\nBake it.")
+	if strings.Contains(got, "flour \n") || strings.HasSuffix(strings.Split(got, "\n")[1], " ") {
+		t.Errorf("trailing space left on line: %q", got)
+	}
+}

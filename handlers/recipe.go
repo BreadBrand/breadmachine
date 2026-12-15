@@ -3,7 +3,6 @@ package handlers
 import (
 	"encoding/json"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/BreadBrand/breadmachine/internal/parser"
@@ -57,10 +56,7 @@ func CreateRecipe(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Validate yeastType if provided
-	if recipe.YeastType != "" &&
-		recipe.YeastType != models.YeastTypeDry &&
-		recipe.YeastType != models.YeastTypeSourdough &&
-		recipe.YeastType != models.YeastTypeNone {
+	if !recipe.YeastType.Valid() {
 		http.Error(w, "Invalid yeastType: must be 'dry', 'sourdough', or 'none'", http.StatusBadRequest)
 		return
 	}
@@ -77,10 +73,10 @@ func CreateRecipe(w http.ResponseWriter, r *http.Request) {
 
 	// Normalize ingredients and generate IDs for each entry
 	now := time.Now()
-	doughTotal, normalizedDough := normalizeIngredients(recipe.DoughIngredients)
-	recipe.DoughIngredients = convertToGrams(normalizedDough)
-	_, normalizedOther := normalizeIngredients(recipe.OtherIngredients)
-	recipe.OtherIngredients = convertToGrams(normalizedOther)
+	doughTotal := normalizeIngredients(recipe.DoughIngredients)
+	convertToGrams(recipe.DoughIngredients)
+	normalizeIngredients(recipe.OtherIngredients)
+	convertToGrams(recipe.OtherIngredients)
 
 	// Populate computed Meta fields; preserve any client-supplied fields (e.g. PrepTime).
 	// YieldGrams is dough weight only — otherIngredients (toppings, fillings) are excluded.
@@ -157,7 +153,7 @@ func DeleteRecipe(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func normalizeIngredients(ingredients []models.Ingredient) (float64, []models.Ingredient) {
+func normalizeIngredients(ingredients []models.Ingredient) float64 {
 	totalDough := 0.0
 
 	for i := range ingredients {
@@ -167,7 +163,7 @@ func normalizeIngredients(ingredients []models.Ingredient) (float64, []models.In
 			ing.ID = uuid.NewString()
 		}
 
-		unit := parser.CanonicalUnit(strings.ToLower(ing.Unit))
+		unit := parser.CanonicalUnit(ing.Unit)
 		ing.Unit = unit
 
 		if ing.Quantity > 0 {
@@ -190,5 +186,5 @@ func normalizeIngredients(ingredients []models.Ingredient) (float64, []models.In
 
 		totalDough += ing.Grams
 	}
-	return totalDough, ingredients
+	return totalDough
 }

@@ -6,9 +6,8 @@ import (
 )
 
 var (
-	reNumberedStep = regexp.MustCompile(`^\d+[\.\)]\s+`)
-	reBulletStep   = regexp.MustCompile(`^[-*•]\s+`)
-	reDisclaimer   = regexp.MustCompile(`(?i)^(keep in mind|conditions may vary|your oven may|results may vary)`)
+	reStepMarker = regexp.MustCompile(`^(?:\d+[\.\)]|[-*•])\s+`)
+	reDisclaimer = regexp.MustCompile(`(?i)^(keep in mind|conditions may vary|your oven may|results may vary)`)
 )
 
 // ParseInstructions extracts an ordered list of instruction strings from raw
@@ -31,13 +30,7 @@ func ParseInstructions(lines []string) []string {
 			continue
 		}
 
-		if reNumberedStep.MatchString(line) {
-			line = reNumberedStep.ReplaceAllString(line, "")
-		} else if reBulletStep.MatchString(line) {
-			line = reBulletStep.ReplaceAllString(line, "")
-		}
-
-		line = strings.TrimSpace(line)
+		line = strings.TrimSpace(reStepMarker.ReplaceAllString(line, ""))
 		if line != "" {
 			steps = append(steps, line)
 		}

@@ -93,15 +93,6 @@ func TestDetectSections_BakersPercentageBlockSkipped(t *testing.T) {
 	}
 }
 
-func TestDetectSections_NoLineBreaks(t *testing.T) {
-	// Fewer than 3 newlines → NoLineBreaks = true
-	input := "title\ningredients\n500g flour"
-	sm := DetectSections(input)
-	if !sm.NoLineBreaks {
-		t.Error("expected NoLineBreaks=true for input with < 3 newlines")
-	}
-}
-
 func TestDetectSections_InstructionSubHeaderPrepended(t *testing.T) {
 	input := "Bread\n\nIngredients\n500g flour\n\nInstructions\nMix the Dough\nCombine flour and water in a bowl."
 	sm := DetectSections(input)

@@ -5,16 +5,12 @@ package parser
 // Returns ErrInputTooLarge or ErrInputEmpty for invalid inputs.
 // For all other inputs, returns a partial RecipeDTO rather than an error.
 func Parse(input string) (RecipeDTO, error) {
-	if len([]rune(input)) == 0 {
-		return RecipeDTO{}, ErrInputEmpty
-	}
-
 	cleaned, err := Normalise(input)
 	if err != nil {
 		return RecipeDTO{}, err
 	}
 
-	if len([]rune(cleaned)) == 0 {
+	if cleaned == "" {
 		return RecipeDTO{}, ErrInputEmpty
 	}
 

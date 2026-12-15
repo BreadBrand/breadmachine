@@ -102,10 +102,14 @@ var ingredientDensities = []densityEntry{
 	{"oats", 0.36},
 }
 
+var reParenthetical = regexp.MustCompile(`\(.*?\)`)
+
+func normalizeIngredientName(name string) string {
+	return strings.TrimSpace(reParenthetical.ReplaceAllString(strings.ToLower(name), ""))
+}
+
 func LookupDensity(ingredientName string) float64 {
-	normalized := strings.ToLower(ingredientName)
-	normalized = regexp.MustCompile(`\(.*?\)`).ReplaceAllString(normalized, "")
-	normalized = strings.TrimSpace(normalized)
+	normalized := normalizeIngredientName(ingredientName)
 
 	for _, entry := range ingredientDensities {
 		if strings.Contains(normalized, entry.keyword) {
@@ -128,9 +132,7 @@ var countWeightTable = []countWeightEntry{
 // LookupCountWeight returns grams per single unit for count-based ingredients,
 // or 0 if the ingredient is not recognized.
 func LookupCountWeight(ingredientName string) float64 {
-	normalized := strings.ToLower(ingredientName)
-	normalized = regexp.MustCompile(`\(.*?\)`).ReplaceAllString(normalized, "")
-	normalized = strings.TrimSpace(normalized)
+	normalized := normalizeIngredientName(ingredientName)
 
 	for _, entry := range countWeightTable {
 		if strings.Contains(normalized, entry.keyword) {

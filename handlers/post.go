@@ -300,7 +300,6 @@ func loadOwnedPost(w http.ResponseWriter, r *http.Request, uid string) (*firesto
 		return nil, models.Post{}, false
 	}
 	post.ID = snap.Ref.ID
-	post.Tags = nonNilTags(post.Tags)
 	return docRef, post, true
 }
 
