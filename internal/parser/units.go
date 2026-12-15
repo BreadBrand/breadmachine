@@ -63,15 +63,3 @@ func CanonicalUnit(u string) string {
 	}
 	return lower
 }
-
-// MatchUnit returns the canonical unit string if the token matches a known unit,
-// or empty string if no match. Matching is case-insensitive.
-func MatchUnit(token string) string {
-	lower := strings.ToLower(strings.TrimSpace(token))
-	for _, u := range KnownUnits {
-		if lower == u {
-			return CanonicalUnit(u)
-		}
-	}
-	return ""
-}

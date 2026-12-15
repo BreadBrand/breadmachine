@@ -108,11 +108,9 @@ are shared lookup tables used across the ingredient and confidence stages.
 g/mL, plus a count-unit weight table. Consumed only by the save path (`handlers/recipe.go`
 `normalizeIngredients`) — never by `internal/parser`.
 
-**`cmd/`** — one-off operational scripts (`backfill-density`, `backfill-grams`, `backfill-units`,
-`fix-lentil-bread`, `migrate`) that connect directly to the production Firestore `Recipes` collection
-using the same hardcoded service-account path as the server. These are run manually against prod, not
-part of the running application — treat any change here as a data-migration change, and confirm intent
-before running one.
+**`cmd/`** — `audit-density-gaps`, a read-only tool that connects to the production Firestore `Recipes` collection
+and reports ingredients with no `LookupDensity` or `LookupCountWeight` entry. The one-off backfill and migration
+scripts that used to live here have been run and removed; they remain in git history.
 
 ### Architectural boundary: `internal/parser`
 
