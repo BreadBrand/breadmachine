@@ -11,7 +11,6 @@ const metaLabels = `Prep Time|Cook Time|Total Time|Additional Time|Servings|Yiel
 
 var (
 	reQuantityStart             = regexp.MustCompile(`^\d`)
-	reInstructionNum            = regexp.MustCompile(`^\d+[\.\)]\s`)
 	reMetaField                 = regexp.MustCompile(`(?i)^(` + metaLabels + `)[\s:]+`)
 	reTrailingIngredientsSuffix = regexp.MustCompile(`(?i)\s+ingredients\s*$`)
 	reHasDigit                  = regexp.MustCompile(`\d`)
@@ -94,90 +93,69 @@ func DetectSections(cleaned string) SectionMap {
 	)
 
 	current := secDescription
-	var currentGroup *IngredientGroup
+	groupOpen := false
 	skipBakersPct := false
 
 	var pendingPhase string
 	var pendingLines []string
 	hasPending := false
 
+	lastGroup := func() *IngredientGroup {
+		return &sm.IngredientGroups[len(sm.IngredientGroups)-1]
+	}
+
+	openGroup := func(phase string) {
+		sm.IngredientGroups = append(sm.IngredientGroups, IngredientGroup{Phase: phase})
+		groupOpen = true
+	}
+
 	flushPending := func() {
 		if !hasPending {
 			return
 		}
-		confirmed := false
-		for _, l := range pendingLines {
-			if reHasDigit.MatchString(l) {
-				confirmed = true
-				break
-			}
-		}
-		if confirmed {
+		if anyLineHasDigit(pendingLines) {
 			sm.IngredientGroups = discardEmptyGroups(sm.IngredientGroups)
-			g := IngredientGroup{Phase: pendingPhase, Lines: pendingLines}
-			sm.IngredientGroups = append(sm.IngredientGroups, g)
-			currentGroup = &sm.IngredientGroups[len(sm.IngredientGroups)-1]
+			sm.IngredientGroups = append(sm.IngredientGroups, IngredientGroup{Phase: pendingPhase, Lines: pendingLines})
 		} else {
-			if currentGroup == nil {
-				g := IngredientGroup{Phase: "dough"}
-				sm.IngredientGroups = append(sm.IngredientGroups, g)
-				currentGroup = &sm.IngredientGroups[len(sm.IngredientGroups)-1]
-			}
-			currentGroup.Lines = append(currentGroup.Lines, pendingPhase)
-			currentGroup.Lines = append(currentGroup.Lines, pendingLines...)
-			currentGroup = &sm.IngredientGroups[len(sm.IngredientGroups)-1]
+			group := lastGroup()
+			group.Lines = append(group.Lines, pendingPhase)
+			group.Lines = append(group.Lines, pendingLines...)
 		}
 		pendingPhase = ""
 		pendingLines = nil
 		hasPending = false
 	}
 
+	enterSection := func(dest string) {
+		switch dest {
+		case "ingredients":
+			current = secIngredients
+			if !groupOpen {
+				openGroup("dough")
+			}
+		case "instructions":
+			flushPending()
+			current = secInstructions
+			groupOpen = false
+			sm.IngredientGroups = discardEmptyGroups(sm.IngredientGroups)
+		}
+	}
+
 	for _, line := range lines {
 		trimmed := strings.TrimSpace(line)
 		lowerTrimmed := strings.ToLower(strings.Trim(trimmed, ":– \t"))
 
-		// Baker's percentage block detection — skip until next known section
 		if isBakersPctHeader(trimmed) {
 			skipBakersPct = true
 			continue
 		}
-		if skipBakersPct {
-			if dest, ok := sectionKeywords[lowerTrimmed]; ok {
-				skipBakersPct = false
-				switch dest {
-				case "ingredients":
-					current = secIngredients
-					if currentGroup == nil {
-						g := IngredientGroup{Phase: "dough"}
-						sm.IngredientGroups = append(sm.IngredientGroups, g)
-						currentGroup = &sm.IngredientGroups[len(sm.IngredientGroups)-1]
-					}
-				case "instructions":
-					flushPending()
-					current = secInstructions
-					currentGroup = nil
-					sm.IngredientGroups = discardEmptyGroups(sm.IngredientGroups)
-				}
-			}
+
+		if dest, ok := sectionKeywords[lowerTrimmed]; ok {
+			skipBakersPct = false
+			enterSection(dest)
 			continue
 		}
-
-		// Section keyword matching — LINE-EXCLUSIVE (keyword must be sole content)
-		if dest, ok := sectionKeywords[lowerTrimmed]; ok {
-			switch dest {
-			case "ingredients":
-				current = secIngredients
-				if currentGroup == nil {
-					g := IngredientGroup{Phase: "dough"}
-					sm.IngredientGroups = append(sm.IngredientGroups, g)
-					currentGroup = &sm.IngredientGroups[len(sm.IngredientGroups)-1]
-				}
-			case "instructions":
-				flushPending()
-				current = secInstructions
-				currentGroup = nil
-				sm.IngredientGroups = discardEmptyGroups(sm.IngredientGroups)
-			}
+		if skipBakersPct {
 			continue
 		}
 
@@ -187,7 +165,6 @@ func DetectSections(cleaned string) SectionMap {
 				sm.MetadataLines = append(sm.MetadataLines, trimmed)
 				continue
 			}
-			// Title: first non-empty line that doesn't start with a digit
 			if sm.Title == "" && trimmed != "" {
 				if !reQuantityStart.MatchString(trimmed) {
 					sm.Title = trimmed
@@ -210,7 +187,6 @@ func DetectSections(cleaned string) SectionMap {
 				sm.MetadataLines = append(sm.MetadataLines, trimmed)
 				continue
 			}
-			// Check for subsection header
 			if phase, ok, deferable := matchIngredientSubsection(trimmed); ok {
 				flushPending()
 				if deferable {
@@ -220,23 +196,15 @@ func DetectSections(cleaned string) SectionMap {
 					continue
 				}
 				sm.IngredientGroups = discardEmptyGroups(sm.IngredientGroups)
-				g := IngredientGroup{Phase: phase}
-				sm.IngredientGroups = append(sm.IngredientGroups, g)
-				currentGroup = &sm.IngredientGroups[len(sm.IngredientGroups)-1]
+				openGroup(phase)
 				continue
 			}
 			if hasPending {
 				pendingLines = append(pendingLines, trimmed)
 				continue
 			}
-			if currentGroup == nil {
-				g := IngredientGroup{Phase: "dough"}
-				sm.IngredientGroups = append(sm.IngredientGroups, g)
-				currentGroup = &sm.IngredientGroups[len(sm.IngredientGroups)-1]
-			}
-			currentGroup.Lines = append(currentGroup.Lines, trimmed)
-			// Update pointer (slice may have reallocated)
-			currentGroup = &sm.IngredientGroups[len(sm.IngredientGroups)-1]
+			group := lastGroup()
+			group.Lines = append(group.Lines, trimmed)
 
 		case secInstructions:
 			if trimmed == "" {
@@ -246,7 +214,6 @@ func DetectSections(cleaned string) SectionMap {
 				sm.MetadataLines = append(sm.MetadataLines, trimmed)
 				continue
 			}
-			// Instruction sub-header: short capitalised line, no quantity, no terminal punctuation
 			if isInstructionSubHeader(trimmed) {
 				sm.InstructionLines = append(sm.InstructionLines, trimmed+":")
 				continue
@@ -255,14 +222,21 @@ func DetectSections(cleaned string) SectionMap {
 		}
 	}
 
-	// Final cleanup
 	flushPending()
 	sm.IngredientGroups = discardEmptyGroups(sm.IngredientGroups)
 
-	// Cap description at 2000 chars at last sentence boundary
 	sm.Description = capDescription(sm.Description, 2000)
 
 	return sm
+}
+
+func anyLineHasDigit(lines []string) bool {
+	for _, line := range lines {
+		if reHasDigit.MatchString(line) {
+			return true
+		}
+	}
+	return false
 }
 
 func isBakersPctHeader(line string) bool {
@@ -298,12 +272,7 @@ func matchIngredientSubsection(line string) (phase string, ok bool, deferable bo
 			label = reTrailingIngredientsSuffix.ReplaceAllString(label, "")
 			return label, true, false
 		}
-		// Derive phase from capture group, preserving original case.
-		if len(m) > 1 {
-			phase := strings.TrimSpace(m[1])
-			phase = strings.TrimRight(phase, "– \t")
-			return phase, true, false
-		}
+		return strings.TrimRight(strings.TrimSpace(m[1]), "– \t"), true, false
 	}
 
 	// Generic fallback: a short (1-4 word) line with no digits, that isn't a known
@@ -337,9 +306,6 @@ func isInstructionSubHeader(line string) bool {
 		return false
 	}
 	if reQuantityStart.MatchString(line) {
-		return false
-	}
-	if reInstructionNum.MatchString(line) {
 		return false
 	}
 	// Must not end with terminal punctuation
