@@ -33,9 +33,8 @@ type IngredientDTO struct {
 type TitleDetectionMethod int
 
 const (
-	TitleEmpty      TitleDetectionMethod = iota // no title found
-	TitleFromHeader                             // explicit heading or line above Ingredients
-	TitleHeuristic                              // first non-empty line fallback
+	TitleEmpty     TitleDetectionMethod = iota // no title found
+	TitleHeuristic                             // first non-empty line fallback
 )
 
 // SectionMap is the output of DetectSections (Stage 2).
