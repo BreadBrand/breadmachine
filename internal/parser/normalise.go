@@ -41,7 +41,7 @@ var unicodeFractions = map[string]string{
 // recipeCardUILines are exact-match lines injected by recipe card plugins
 // (e.g. "Cook Mode" keep-awake toggles). They carry no recipe content.
 var recipeCardUILines = map[string]bool{
-	"cook mode":                        true,
+	"cook mode":                           true,
 	"prevent your screen from going dark": true,
 }
 
