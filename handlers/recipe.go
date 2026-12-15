@@ -29,7 +29,7 @@ var unitToGrams = map[string]float64{
 
 // GetAllRecipes returns all recipes from Firestore
 func GetAllRecipes(w http.ResponseWriter, r *http.Request) {
-	recipes, err := FetchAllRecipesFromFirebase()
+	recipes, err := FetchAllRecipesFromFirebase(r.Context())
 	if err != nil {
 		http.Error(w, "Failed to fetch recipes", http.StatusInternalServerError)
 		return
