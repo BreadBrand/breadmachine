@@ -93,12 +93,24 @@ func respondJSON(w http.ResponseWriter, status int, v any) {
 	json.NewEncoder(w).Encode(v)
 }
 
+func equals(path string, value any) firestore.PropertyFilter {
+	return firestore.PropertyFilter{Path: path, Operator: "==", Value: value}
+}
+
+func postsQuery(filters ...firestore.PropertyFilter) firestore.Query {
+	query := client.Collection(postsCollection).Query
+	for _, filter := range filters {
+		query = query.WhereEntity(filter)
+	}
+	return query
+}
+
+func postDocsBySlug(ctx context.Context, slug string) ([]*firestore.DocumentSnapshot, error) {
+	return postsQuery(equals("slug", slug)).Limit(1).Documents(ctx).GetAll()
+}
+
 func slugTaken(ctx context.Context, slug string) (bool, error) {
-	docs, err := client.Collection(postsCollection).
-		WhereEntity(firestore.PropertyFilter{Path: "slug", Operator: "==", Value: slug}).
-		Limit(1).
-		Documents(ctx).
-		GetAll()
+	docs, err := postDocsBySlug(ctx, slug)
 	if err != nil {
 		return false, err
 	}
@@ -106,10 +118,11 @@ func slugTaken(ctx context.Context, slug string) (bool, error) {
 }
 
 func fetchPostsByStatus(ctx context.Context, status models.PostStatus) ([]models.Post, error) {
-	docs, err := client.Collection(postsCollection).
-		WhereEntity(firestore.PropertyFilter{Path: "status", Operator: "==", Value: string(status)}).
-		Documents(ctx).
-		GetAll()
+	return fetchPosts(ctx, equals("status", string(status)))
+}
+
+func fetchPosts(ctx context.Context, filters ...firestore.PropertyFilter) ([]models.Post, error) {
+	docs, err := postsQuery(filters...).Documents(ctx).GetAll()
 	if err != nil {
 		return nil, err
 	}
@@ -226,11 +239,7 @@ func GetPosts(w http.ResponseWriter, r *http.Request) {
 }
 
 func findPublishedPostBySlug(ctx context.Context, slug string) (models.Post, bool, error) {
-	docs, err := client.Collection(postsCollection).
-		WhereEntity(firestore.PropertyFilter{Path: "slug", Operator: "==", Value: slug}).
-		Limit(1).
-		Documents(ctx).
-		GetAll()
+	docs, err := postDocsBySlug(ctx, slug)
 	if err != nil {
 		return models.Post{}, false, err
 	}
@@ -268,19 +277,13 @@ func GetDraftPosts(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Please sign in to see your drafts.")
 		return
 	}
-	drafts, err := fetchPostsByStatus(r.Context(), models.PostStatusDraft)
+	drafts, err := fetchPosts(r.Context(), equals("status", string(models.PostStatusDraft)), equals("userId", uid))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to load drafts.")
 		return
 	}
-	own := make([]models.Post, 0, len(drafts))
-	for _, draft := range drafts {
-		if draft.UserID == uid {
-			own = append(own, draft)
-		}
-	}
-	sortByUpdatedAtDesc(own)
-	respondJSON(w, http.StatusOK, own)
+	sortByUpdatedAtDesc(drafts)
+	respondJSON(w, http.StatusOK, drafts)
 }
 
 func loadOwnedPost(w http.ResponseWriter, r *http.Request, uid string) (*firestore.DocumentRef, models.Post, bool) {
