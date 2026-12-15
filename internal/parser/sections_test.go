@@ -36,7 +36,7 @@ func TestDetectSections_KeywordWithColon_Triggers(t *testing.T) {
 	}
 }
 
-func TestDetectSections_TitleFromHeader(t *testing.T) {
+func TestDetectSections_TitleIsFirstLine(t *testing.T) {
 	input := "Roasted Garlic Focaccia\n\nIngredients\n500g flour"
 	sm := DetectSections(input)
 	if sm.Title != "Roasted Garlic Focaccia" {

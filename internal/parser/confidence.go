@@ -13,8 +13,6 @@ func ScoreConfidence(dto RecipeDTO, method TitleDetectionMethod) ConfidenceMeta 
 
 func scoreTitle(method TitleDetectionMethod) float32 {
 	switch method {
-	case TitleFromHeader:
-		return 1.0
 	case TitleHeuristic:
 		return 0.7
 	default:
