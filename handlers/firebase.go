@@ -81,17 +81,17 @@ func authenticate(r *http.Request) (uid string, ok bool) {
 }
 
 // FetchAllRecipesFromFirebase retrieves all recipes from Firestore
-func FetchAllRecipesFromFirebase() ([]models.Recipe, error) {
-	var recipes []models.Recipe
-	iter := client.Collection("Recipes").Documents(context.Background())
-
-	for {
-		doc, err := iter.Next()
-		if err != nil {
-			break
-		}
+func FetchAllRecipesFromFirebase(ctx context.Context) ([]models.Recipe, error) {
+	docs, err := client.Collection("Recipes").Documents(ctx).GetAll()
+	if err != nil {
+		return nil, err
+	}
+	recipes := make([]models.Recipe, 0, len(docs))
+	for _, doc := range docs {
 		var recipe models.Recipe
-		doc.DataTo(&recipe)
+		if err := doc.DataTo(&recipe); err != nil {
+			return nil, err
+		}
 		recipe.ID = doc.Ref.ID
 		recipes = append(recipes, recipe)
 	}

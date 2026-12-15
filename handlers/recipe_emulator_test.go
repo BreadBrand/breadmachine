@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"cloud.google.com/go/firestore"
 	"github.com/BreadBrand/breadmachine/models"
 	"github.com/google/uuid"
 )
@@ -45,6 +46,43 @@ func TestGetAllRecipes_Emulator_IncludesSeededRecipe(t *testing.T) {
 		}
 	}
 	t.Fatalf("seeded recipe %s not found in GetAllRecipes response (%d recipes returned)", id, len(recipes))
+}
+
+func TestGetAllRecipes_Emulator_FirestoreFailureIs500(t *testing.T) {
+	requireEmulators(t)
+	broken, err := firestore.NewClient(context.Background(), "demo-breadmachine")
+	if err != nil {
+		t.Fatalf("failed to create firestore client: %v", err)
+	}
+	broken.Close()
+	original := client
+	client = broken
+	t.Cleanup(func() { client = original })
+
+	req := httptest.NewRequest(http.MethodGet, "/api/recipes", nil)
+	w := httptest.NewRecorder()
+	GetAllRecipes(w, req)
+
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("status: want 500, got %d (body %s)", w.Code, w.Body.String())
+	}
+}
+
+func TestGetAllRecipes_Emulator_UnreadableRecipeIs500(t *testing.T) {
+	requireEmulators(t)
+	docRef := client.Collection("Recipes").NewDoc()
+	if _, err := docRef.Set(context.Background(), map[string]any{"title": 12345}); err != nil {
+		t.Fatalf("failed to seed malformed recipe: %v", err)
+	}
+	t.Cleanup(func() { docRef.Delete(context.Background()) })
+
+	req := httptest.NewRequest(http.MethodGet, "/api/recipes", nil)
+	w := httptest.NewRecorder()
+	GetAllRecipes(w, req)
+
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("status: want 500, got %d", w.Code)
+	}
 }
 
 func TestGetRecipe_Emulator_Found(t *testing.T) {
