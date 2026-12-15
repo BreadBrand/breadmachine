@@ -103,40 +103,41 @@ var reExplicitNonFlourPhase = regexp.MustCompile(`(?i)\b(topping|filling|sauce|p
 // cauliflower, chickpea, tapioca). Recipes with no matching base ingredient get
 // zero percentages.
 func CalculateBakerPercentages(ingredients []Ingredient) {
-	phaseHasBase := map[string]bool{}
-	for _, ing := range ingredients {
-		key := strings.ToLower(string(ing.Phase))
-		if explicitFlourPhases[key] || reExplicitNonFlourPhase.MatchString(string(ing.Phase)) {
-			continue
-		}
-		if isBaseIngredient(ing.IngredientName) {
-			phaseHasBase[key] = true
-		}
-	}
-
-	isFlourPhase := func(p Phase) bool {
-		key := strings.ToLower(string(p))
-		if explicitFlourPhases[key] {
-			return true
-		}
-		if reExplicitNonFlourPhase.MatchString(string(p)) {
-			return false
-		}
-		return phaseHasBase[key]
-	}
+	flourPhase := classifyFlourPhases(ingredients)
 
 	var totalBase float64
 	for _, ing := range ingredients {
-		if isFlourPhase(ing.Phase) && isBaseIngredient(ing.IngredientName) {
+		if flourPhase[phaseKey(ing.Phase)] && isBaseIngredient(ing.IngredientName) {
 			totalBase += ing.Grams
 		}
 	}
 
 	for i := range ingredients {
-		if totalBase > 0 && isFlourPhase(ingredients[i].Phase) {
-			ingredients[i].BakerPercentage = (ingredients[i].Grams / totalBase) * 100
+		ing := &ingredients[i]
+		if totalBase > 0 && flourPhase[phaseKey(ing.Phase)] {
+			ing.BakerPercentage = (ing.Grams / totalBase) * 100
 		} else {
-			ingredients[i].BakerPercentage = 0
+			ing.BakerPercentage = 0
 		}
 	}
+}
+
+func phaseKey(p Phase) string {
+	return strings.ToLower(string(p))
+}
+
+func classifyFlourPhases(ingredients []Ingredient) map[string]bool {
+	flourPhase := make(map[string]bool)
+	for _, ing := range ingredients {
+		key := phaseKey(ing.Phase)
+		switch {
+		case explicitFlourPhases[key]:
+			flourPhase[key] = true
+		case reExplicitNonFlourPhase.MatchString(string(ing.Phase)):
+			flourPhase[key] = false
+		case isBaseIngredient(ing.IngredientName):
+			flourPhase[key] = true
+		}
+	}
+	return flourPhase
 }
