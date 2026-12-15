@@ -225,32 +225,40 @@ func GetPosts(w http.ResponseWriter, r *http.Request) {
 	respondJSON(w, http.StatusOK, items)
 }
 
-func GetPost(w http.ResponseWriter, r *http.Request) {
-	slug := r.PathValue("slug")
+func findPublishedPostBySlug(ctx context.Context, slug string) (models.Post, bool, error) {
 	docs, err := client.Collection(postsCollection).
 		WhereEntity(firestore.PropertyFilter{Path: "slug", Operator: "==", Value: slug}).
 		Limit(1).
-		Documents(r.Context()).
+		Documents(ctx).
 		GetAll()
+	if err != nil {
+		return models.Post{}, false, err
+	}
+	if len(docs) == 0 {
+		return models.Post{}, false, nil
+	}
+	var post models.Post
+	if err := docs[0].DataTo(&post); err != nil {
+		return models.Post{}, false, err
+	}
+	if post.Status != models.PostStatusPublished {
+		return models.Post{}, false, nil
+	}
+	post.ID = docs[0].Ref.ID
+	post.Tags = nonNilTags(post.Tags)
+	return post, true, nil
+}
+
+func GetPost(w http.ResponseWriter, r *http.Request) {
+	post, found, err := findPublishedPostBySlug(r.Context(), r.PathValue("slug"))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to load the post.")
 		return
 	}
-	if len(docs) == 0 {
+	if !found {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "Post not found.")
 		return
 	}
-	var post models.Post
-	if err := docs[0].DataTo(&post); err != nil {
-		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to load the post.")
-		return
-	}
-	if post.Status != models.PostStatusPublished {
-		writeError(w, http.StatusNotFound, "NOT_FOUND", "Post not found.")
-		return
-	}
-	post.ID = docs[0].Ref.ID
-	post.Tags = nonNilTags(post.Tags)
 	respondJSON(w, http.StatusOK, post)
 }
 
