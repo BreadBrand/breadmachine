@@ -25,8 +25,8 @@ func TestNormalizeIngredients_TblsUnit_ConvertsAtTablespoonRate(t *testing.T) {
 		makeIng("bread flour", "g", 500, 500),
 		makeIng("butter", "Tbls", 2, 0),
 	}
-	_, result := normalizeIngredients(ings)
-	butter := result[1]
+	normalizeIngredients(ings)
+	butter := ings[1]
 	if butter.Unit != "tbsp" {
 		t.Errorf("butter unit: want tbsp, got %q", butter.Unit)
 	}
@@ -91,9 +91,9 @@ func TestConvertToGrams_ConvertsVolumeInGramDominantRecipe(t *testing.T) {
 		makeIng("salt", "tsp", 1.5, 9.2),
 		makeIng("baking powder", "tsp", 1, 4.0),
 	}
-	result := convertToGrams(ings)
+	convertToGrams(ings)
 
-	salt := result[2]
+	salt := ings[2]
 	if salt.Unit != "g" {
 		t.Errorf("salt unit: want g, got %q", salt.Unit)
 	}
@@ -101,7 +101,7 @@ func TestConvertToGrams_ConvertsVolumeInGramDominantRecipe(t *testing.T) {
 		t.Errorf("salt quantity: want 9.2, got %v", salt.Quantity)
 	}
 
-	bp := result[3]
+	bp := ings[3]
 	if bp.Unit != "g" {
 		t.Errorf("baking powder unit: want g, got %q", bp.Unit)
 	}
@@ -116,8 +116,8 @@ func TestConvertToGrams_LeavesGramsIngredientUntouched(t *testing.T) {
 		makeIng("water", "g", 350, 350),
 		makeIng("salt", "tsp", 1.5, 9.2),
 	}
-	result := convertToGrams(ings)
-	if result[0].Quantity != 500 || result[0].Unit != "g" {
+	convertToGrams(ings)
+	if ings[0].Quantity != 500 || ings[0].Unit != "g" {
 		t.Error("mass-unit ingredient should be unchanged")
 	}
 }
@@ -128,8 +128,8 @@ func TestConvertToGrams_NoConversionWhenNotGramDominant(t *testing.T) {
 		makeIng("milk", "cup", 1, 240),
 		makeIng("salt", "tsp", 1, 6),
 	}
-	result := convertToGrams(ings)
-	for _, ing := range result {
+	convertToGrams(ings)
+	for _, ing := range ings {
 		if ing.Unit == "g" {
 			t.Errorf("non-gram-dominant recipe should not be converted, but %q was changed to g", ing.IngredientName)
 		}
@@ -142,8 +142,8 @@ func TestConvertToGrams_SkipsIngredientWithUnknownDensity(t *testing.T) {
 		makeIng("water", "g", 350, 350),
 		makeIng("mystery spice", "tsp", 1, 0), // Grams=0 means density unknown
 	}
-	result := convertToGrams(ings)
-	mystery := result[2]
+	convertToGrams(ings)
+	mystery := ings[2]
 	if mystery.Unit != "tsp" {
 		t.Errorf("ingredient with unknown density should keep original unit, got %q", mystery.Unit)
 	}

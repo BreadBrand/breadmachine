@@ -32,9 +32,9 @@ func isGramDominant(ingredients []models.Ingredient) bool {
 
 // convertToGrams rewrites volume-unit ingredients to grams in gram-dominant
 // recipes. Ingredients with an unknown density (Grams == 0) are left unchanged.
-func convertToGrams(ingredients []models.Ingredient) []models.Ingredient {
+func convertToGrams(ingredients []models.Ingredient) {
 	if !isGramDominant(ingredients) {
-		return ingredients
+		return
 	}
 	for i := range ingredients {
 		ing := &ingredients[i]
@@ -44,5 +44,4 @@ func convertToGrams(ingredients []models.Ingredient) []models.Ingredient {
 		ing.Quantity = ing.Grams
 		ing.Unit = "g"
 	}
-	return ingredients
 }

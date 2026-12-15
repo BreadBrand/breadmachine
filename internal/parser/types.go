@@ -46,7 +46,6 @@ type SectionMap struct {
 	MetadataLines        []string
 	IngredientGroups     []IngredientGroup
 	InstructionLines     []string
-	NoLineBreaks         bool // true when input has fewer than 3 newlines
 }
 
 // IngredientGroup is one subsection of the ingredients block.

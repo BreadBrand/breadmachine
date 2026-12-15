@@ -8,14 +8,7 @@ import (
 
 type Phase string
 
-const (
-	PhaseDough     Phase = "dough"
-	PhaseScald     Phase = "scald"
-	PhaseTangzhong Phase = "tangzhong"
-	PhaseYudane    Phase = "yudane"
-	PhaseSoak      Phase = "soak"
-	PhaseAutolyse  Phase = "autolyse"
-)
+const PhaseDough Phase = "dough"
 
 type YeastType string
 
@@ -24,6 +17,14 @@ const (
 	YeastTypeSourdough YeastType = "sourdough"
 	YeastTypeNone      YeastType = "none"
 )
+
+func (y YeastType) Valid() bool {
+	switch y {
+	case "", YeastTypeDry, YeastTypeSourdough, YeastTypeNone:
+		return true
+	}
+	return false
+}
 
 type Ingredient struct {
 	ID              string  `json:"id" firestore:"id"`

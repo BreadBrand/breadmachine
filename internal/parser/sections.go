@@ -86,12 +86,6 @@ func DetectSections(cleaned string) SectionMap {
 
 	lines := strings.Split(cleaned, "\n")
 
-	// NoLineBreaks detection
-	newlineCount := strings.Count(cleaned, "\n")
-	if newlineCount < 3 {
-		sm.NoLineBreaks = true
-	}
-
 	type section int
 	const (
 		secDescription section = iota
@@ -195,9 +189,7 @@ func DetectSections(cleaned string) SectionMap {
 			}
 			// Title: first non-empty line that doesn't start with a digit
 			if sm.Title == "" && trimmed != "" {
-				if reQuantityStart.MatchString(trimmed) {
-					sm.TitleDetectionMethod = TitleEmpty
-				} else {
+				if !reQuantityStart.MatchString(trimmed) {
 					sm.Title = trimmed
 					sm.TitleDetectionMethod = TitleHeuristic
 					continue

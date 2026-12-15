@@ -48,10 +48,8 @@ var unitCanonicals = map[string]string{
 	"tablespoon":   "tbsp",
 	"tablespoons":  "tbsp",
 	"cups":         "cup",
-	// legacy variant never in KnownUnits but present in some DB records
-	"tbs": "tbsp",
-	// frontend dropdown offers this spelling; never in KnownUnits
-	"tbls": "tbsp",
+	"tbs":          "tbsp",
+	"tbls":         "tbsp",
 }
 
 // CanonicalUnit returns the canonical abbreviation for a matched unit string.

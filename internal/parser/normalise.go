@@ -181,25 +181,11 @@ func Normalise(input string) (string, error) {
 		// attribution prefix (e.g. "Author:") but packs several inline metadata
 		// pairs after it is an inline metadata string, not a byline — keep it so
 		// expandInlineMetadata can split out the Prep/Cook/Yield fields below.
-		isAttribution := false
-		for _, prefix := range attributionPrefixes {
-			if strings.HasPrefix(lower, prefix) {
-				isAttribution = true
-				break
-			}
-		}
-		if isAttribution && len(reMetadataPair.FindAllStringIndex(line, -1)) < 2 {
+		if hasAnyPrefix(lower, attributionPrefixes) && len(reMetadataPair.FindAllStringIndex(line, -1)) < 2 {
 			continue
 		}
 
-		isSource := false
-		for _, prefix := range sourcePrefixes {
-			if strings.HasPrefix(lower, prefix) {
-				isSource = true
-				break
-			}
-		}
-		if isSource {
+		if hasAnyPrefix(lower, sourcePrefixes) {
 			continue
 		}
 
@@ -266,6 +252,15 @@ func normalizeCurlyQuotes(s string) string {
 	s = strings.ReplaceAll(s, "“", `"`) // left double
 	s = strings.ReplaceAll(s, "”", `"`) // right double
 	return s
+}
+
+func hasAnyPrefix(s string, prefixes []string) bool {
+	for _, prefix := range prefixes {
+		if strings.HasPrefix(s, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 func isKnownSectionHeader(lower string) bool {

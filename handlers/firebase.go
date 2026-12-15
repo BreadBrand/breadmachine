@@ -73,14 +73,8 @@ func InitFirebase() error {
 // currently returns a different error shape (see CreateRecipe vs. ParseHandler).
 func authenticate(r *http.Request) (uid string, ok bool) {
 	tokenString := strings.TrimSpace(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
-	if tokenString == "" {
-		return "", false
-	}
 	token, err := authClient.VerifyIDToken(r.Context(), tokenString)
-	if err != nil {
-		return "", false
-	}
-	if !isAllowedUID(token.UID) {
+	if err != nil || !isAllowedUID(token.UID) {
 		return "", false
 	}
 	return token.UID, true
