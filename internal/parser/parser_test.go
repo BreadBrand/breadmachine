@@ -350,3 +350,27 @@ func TestParse_TestedByStaysOutOfTheAuthor(t *testing.T) {
 		t.Errorf("author = %q, want empty", dto.Author)
 	}
 }
+
+func TestParse_EmptyInput_ReturnsErrInputEmpty(t *testing.T) {
+	if _, err := Parse(""); err != ErrInputEmpty {
+		t.Fatalf("expected ErrInputEmpty, got %v", err)
+	}
+}
+
+func TestParse_WhitespaceOnlyInput_ReturnsErrInputEmpty(t *testing.T) {
+	if _, err := Parse("  \n\t \n "); err != ErrInputEmpty {
+		t.Fatalf("expected ErrInputEmpty, got %v", err)
+	}
+}
+
+func TestParse_InputThatNormalisesToNothing_ReturnsErrInputEmpty(t *testing.T) {
+	if _, err := Parse("Cook Mode\nabout:blank"); err != ErrInputEmpty {
+		t.Fatalf("expected ErrInputEmpty, got %v", err)
+	}
+}
+
+func TestParse_OversizedWhitespaceInput_ReturnsErrInputTooLarge(t *testing.T) {
+	if _, err := Parse(strings.Repeat(" ", 10001)); err != ErrInputTooLarge {
+		t.Fatalf("expected ErrInputTooLarge, got %v", err)
+	}
+}

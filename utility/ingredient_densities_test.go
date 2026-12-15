@@ -117,3 +117,34 @@ func TestLookupDensity_NewIngredients(t *testing.T) {
 		}
 	}
 }
+
+func TestLookupCountWeight_Egg_IsFiftyGrams(t *testing.T) {
+	if got := LookupCountWeight("egg"); got != 50 {
+		t.Errorf("egg: want 50, got %v", got)
+	}
+}
+
+func TestLookupCountWeight_MatchesPluralAndCase(t *testing.T) {
+	for _, name := range []string{"Eggs", "LARGE EGGS", "egg yolk"} {
+		if got := LookupCountWeight(name); got != 50 {
+			t.Errorf("%q: want 50, got %v", name, got)
+		}
+	}
+}
+
+func TestLookupCountWeight_IgnoresParentheticalText(t *testing.T) {
+	if got := LookupCountWeight("flour (or egg replacer)"); got != 0 {
+		t.Errorf("parenthetical keyword should be ignored: want 0, got %v", got)
+	}
+	if got := LookupCountWeight("egg (large)"); got != 50 {
+		t.Errorf("egg (large): want 50, got %v", got)
+	}
+}
+
+func TestLookupCountWeight_UnknownIngredientIsZero(t *testing.T) {
+	for _, name := range []string{"", "flour", "banana"} {
+		if got := LookupCountWeight(name); got != 0 {
+			t.Errorf("%q: want 0, got %v", name, got)
+		}
+	}
+}
