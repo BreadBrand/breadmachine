@@ -85,19 +85,19 @@ func TestLookupDensity_NewIngredients(t *testing.T) {
 		maxGram float64 // maximum expected grams per tsp
 	}{
 		// liquid sweeteners — dense, commonly measured in tbsp/cups
-		{"honey", 6.5, 7.5},          // ~7.1 g/tsp
-		{"maple syrup", 6.0, 7.5},    // ~6.8 g/tsp
-		{"molasses", 6.5, 7.5},       // ~7.0 g/tsp
+		{"honey", 6.5, 7.5},       // ~7.1 g/tsp
+		{"maple syrup", 6.0, 7.5}, // ~6.8 g/tsp
+		{"molasses", 6.5, 7.5},    // ~7.0 g/tsp
 		// dairy
-		{"buttermilk", 4.8, 5.5},     // ~5.1 g/tsp
-		{"heavy cream", 4.8, 5.3},    // ~5.0 g/tsp
-		{"yogurt", 4.8, 5.5},         // ~5.2 g/tsp
+		{"buttermilk", 4.8, 5.5},  // ~5.1 g/tsp
+		{"heavy cream", 4.8, 5.3}, // ~5.0 g/tsp
+		{"yogurt", 4.8, 5.5},      // ~5.2 g/tsp
 		// dry goods
-		{"cocoa powder", 2.0, 3.0},   // ~2.4 g/tsp
-		{"rolled oats", 1.5, 2.2},    // ~1.8 g/tsp
+		{"cocoa powder", 2.0, 3.0},       // ~2.4 g/tsp
+		{"rolled oats", 1.5, 2.2},        // ~1.8 g/tsp
 		{"vital wheat gluten", 2.5, 3.2}, // ~2.8 g/tsp
 		// fats
-		{"lard", 4.3, 4.8},           // ~4.6 g/tsp
+		{"lard", 4.3, 4.8}, // ~4.6 g/tsp
 		// leavener helper
 		{"cream of tartar", 4.5, 5.5}, // ~5.0 g/tsp
 		// grain

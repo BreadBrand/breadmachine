@@ -116,7 +116,7 @@ func LookupDensity(ingredientName string) float64 {
 }
 
 type countWeightEntry struct {
-	keyword     string
+	keyword      string
 	gramsPerUnit float64
 }
 
