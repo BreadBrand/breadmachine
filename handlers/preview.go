@@ -2,23 +2,29 @@ package handlers
 
 import (
 	"bytes"
+	"context"
 	"html/template"
 	"net/http"
 	"net/url"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/BreadBrand/breadmachine/models"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 const (
-	siteURL              = "https://bread-machine.dev"
-	siteName             = "The Bread Machine"
-	siteDescription      = "Convert dry-yeast bread recipes to sourdough, scale by baker's percentage, and manage bake-day scheduling."
-	blogIndexDescription = "Posts about baking bread and building software."
-	previewImageURL      = siteURL + "/images/og-image.jpg"
-	previewImageAlt      = "A rustic loaf of bread on a wooden board with a knife"
-	publicCacheControl   = "public, max-age=300"
-	privateCacheControl  = "private, max-age=300"
-	notFoundPreviewBody  = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Not found</title><meta name="robots" content="noindex"></head><body><h1>Not found</h1></body></html>`
+	siteURL                    = "https://bread-machine.dev"
+	siteName                   = "The Bread Machine"
+	siteDescription            = "Convert dry-yeast bread recipes to sourdough, scale by baker's percentage, and manage bake-day scheduling."
+	blogIndexDescription       = "Posts about baking bread and building software."
+	previewImageURL            = siteURL + "/images/og-image.jpg"
+	previewImageAlt            = "A rustic loaf of bread on a wooden board with a knife"
+	publicCacheControl         = "public, max-age=300"
+	privateCacheControl        = "private, max-age=300"
+	maxPreviewDescriptionRunes = 160
+	notFoundPreviewBody        = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Not found</title><meta name="robots" content="noindex"></head><body><h1>Not found</h1></body></html>`
 )
 
 type previewPage struct {
@@ -83,6 +89,36 @@ func renderPostPreview(post models.Post) ([]byte, error) {
 	})
 }
 
+func summarizeDescription(text string, maxRunes int) string {
+	text = strings.Join(strings.Fields(text), " ")
+	if utf8.RuneCountInString(text) <= maxRunes {
+		return text
+	}
+	runes := []rune(text)
+	cut := string(runes[:maxRunes-1])
+	if i := strings.LastIndex(cut, " "); i > 0 {
+		cut = cut[:i]
+	}
+	return strings.TrimRight(cut, " ,;:.-–—") + "…"
+}
+
+func renderRecipePreview(recipeID string, recipe models.Recipe) ([]byte, error) {
+	title := strings.TrimSpace(recipe.Title)
+	if title == "" {
+		title = "Recipe"
+	}
+	description := summarizeDescription(recipe.Description, maxPreviewDescriptionRunes)
+	if description == "" {
+		description = siteDescription
+	}
+	return renderPreview(previewPage{
+		Title:        title,
+		Description:  description,
+		CanonicalURL: siteURL + "/tab/recipes/" + url.PathEscape(recipeID),
+		OGType:       "article",
+	})
+}
+
 func renderBlogIndexPreview() ([]byte, error) {
 	return renderPreview(previewPage{
 		Title:        "Blog",
@@ -121,6 +157,40 @@ func GetPostPreview(w http.ResponseWriter, r *http.Request) {
 
 func GetBlogIndexPreview(w http.ResponseWriter, r *http.Request) {
 	body, err := renderBlogIndexPreview()
+	if err != nil {
+		http.Error(w, "Failed to render the preview.", http.StatusInternalServerError)
+		return
+	}
+	writePreview(w, http.StatusOK, body)
+}
+
+func findRecipeByID(ctx context.Context, id string) (models.Recipe, bool, error) {
+	docSnap, err := client.Collection("Recipes").Doc(id).Get(ctx)
+	if status.Code(err) == codes.NotFound {
+		return models.Recipe{}, false, nil
+	}
+	if err != nil {
+		return models.Recipe{}, false, err
+	}
+	var recipe models.Recipe
+	if err := docSnap.DataTo(&recipe); err != nil {
+		return models.Recipe{}, false, err
+	}
+	return recipe, true, nil
+}
+
+func GetRecipePreview(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	recipe, found, err := findRecipeByID(r.Context(), id)
+	if err != nil {
+		http.Error(w, "Failed to load the recipe.", http.StatusInternalServerError)
+		return
+	}
+	if !found {
+		writePreview(w, http.StatusNotFound, []byte(notFoundPreviewBody))
+		return
+	}
+	body, err := renderRecipePreview(id, recipe)
 	if err != nil {
 		http.Error(w, "Failed to render the preview.", http.StatusInternalServerError)
 		return

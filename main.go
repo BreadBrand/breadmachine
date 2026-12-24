@@ -32,6 +32,7 @@ func main() {
 	http.HandleFunc("GET /api/preview/blog", handlers.GetBlogIndexPreview)
 	http.HandleFunc("GET /api/preview/blog/{$}", handlers.GetBlogIndexPreview)
 	http.HandleFunc("GET /api/preview/blog/{slug}", handlers.GetPostPreview)
+	http.HandleFunc("GET /api/preview/recipes/{id}", handlers.GetRecipePreview)
 	http.HandleFunc("GET /sitemap.xml", handlers.GetSitemap)
 
 	//start the server
