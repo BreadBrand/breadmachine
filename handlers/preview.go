@@ -15,18 +15,16 @@ import (
 )
 
 const (
-	siteURL              = "https://bread-machine.dev"
-	siteName             = "The Bread Machine"
-	siteDescription      = "Convert dry-yeast bread recipes to sourdough, scale by baker's percentage, and manage bake-day scheduling."
-	blogIndexDescription = "Posts about baking bread and building software."
-	previewImageURL      = siteURL + "/images/og-image.jpg"
-	previewImageAlt      = "A rustic loaf of bread on a wooden board with a knife"
-	publicCacheControl   = "public, max-age=300"
-	privateCacheControl  = "private, max-age=300"
-	// Recipe descriptions are often long pasted intros; link cards show about
-	// this many characters before cutting them off themselves.
-	maxPreviewDescription = 160
-	notFoundPreviewBody   = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Not found</title><meta name="robots" content="noindex"></head><body><h1>Not found</h1></body></html>`
+	siteURL                    = "https://bread-machine.dev"
+	siteName                   = "The Bread Machine"
+	siteDescription            = "Convert dry-yeast bread recipes to sourdough, scale by baker's percentage, and manage bake-day scheduling."
+	blogIndexDescription       = "Posts about baking bread and building software."
+	previewImageURL            = siteURL + "/images/og-image.jpg"
+	previewImageAlt            = "A rustic loaf of bread on a wooden board with a knife"
+	publicCacheControl         = "public, max-age=300"
+	privateCacheControl        = "private, max-age=300"
+	maxPreviewDescriptionRunes = 160
+	notFoundPreviewBody        = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Not found</title><meta name="robots" content="noindex"></head><body><h1>Not found</h1></body></html>`
 )
 
 type previewPage struct {
@@ -91,36 +89,32 @@ func renderPostPreview(post models.Post) ([]byte, error) {
 	})
 }
 
-// summarizeDescription collapses whitespace and shortens text to at most max
-// characters, cutting at a word boundary and adding an ellipsis.
-func summarizeDescription(text string, max int) string {
+func summarizeDescription(text string, maxRunes int) string {
 	text = strings.Join(strings.Fields(text), " ")
-	if utf8.RuneCountInString(text) <= max {
+	if utf8.RuneCountInString(text) <= maxRunes {
 		return text
 	}
 	runes := []rune(text)
-	cut := string(runes[:max-1])
+	cut := string(runes[:maxRunes-1])
 	if i := strings.LastIndex(cut, " "); i > 0 {
 		cut = cut[:i]
 	}
 	return strings.TrimRight(cut, " ,;:.-–—") + "…"
 }
 
-// renderRecipePreview builds the link-preview page for a recipe. id is the
-// Firestore document id from the URL, which is what the shared link uses.
-func renderRecipePreview(id string, recipe models.Recipe) ([]byte, error) {
+func renderRecipePreview(recipeID string, recipe models.Recipe) ([]byte, error) {
 	title := strings.TrimSpace(recipe.Title)
 	if title == "" {
 		title = "Recipe"
 	}
-	description := summarizeDescription(recipe.Description, maxPreviewDescription)
+	description := summarizeDescription(recipe.Description, maxPreviewDescriptionRunes)
 	if description == "" {
 		description = siteDescription
 	}
 	return renderPreview(previewPage{
 		Title:        title,
 		Description:  description,
-		CanonicalURL: siteURL + "/tab/recipes/" + url.PathEscape(id),
+		CanonicalURL: siteURL + "/tab/recipes/" + url.PathEscape(recipeID),
 		OGType:       "article",
 	})
 }
@@ -170,8 +164,6 @@ func GetBlogIndexPreview(w http.ResponseWriter, r *http.Request) {
 	writePreview(w, http.StatusOK, body)
 }
 
-// findRecipeByID returns found=false for a missing document, and an error only
-// for a real failure, so the preview can tell a 404 from a 500.
 func findRecipeByID(ctx context.Context, id string) (models.Recipe, bool, error) {
 	docSnap, err := client.Collection("Recipes").Doc(id).Get(ctx)
 	if status.Code(err) == codes.NotFound {

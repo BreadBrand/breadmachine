@@ -160,7 +160,7 @@ func TestRenderRecipePreview_ShortensLongDescriptions(t *testing.T) {
 	long := strings.Repeat("Fluffy, bubbly and chewy naan. ", 20)
 	out := renderedRecipePreview(t, "naan", models.Recipe{Title: "Naan", Description: long})
 
-	want := `<meta property="og:description" content="` + summarizeDescription(long, maxPreviewDescription) + `">`
+	want := `<meta property="og:description" content="` + summarizeDescription(long, maxPreviewDescriptionRunes) + `">`
 	if !strings.Contains(out, want) {
 		t.Errorf("description was not shortened\n%s", out)
 	}
