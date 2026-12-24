@@ -7,6 +7,7 @@ require (
 	firebase.google.com/go/v4 v4.21.0
 	github.com/google/uuid v1.6.0
 	google.golang.org/api v0.279.0
+	google.golang.org/grpc v1.81.1
 )
 
 require (
@@ -58,6 +59,5 @@ require (
 	google.golang.org/genproto v0.0.0-20260511170946-3700d4141b60 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20260511170946-3700d4141b60 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260511170946-3700d4141b60 // indirect
-	google.golang.org/grpc v1.81.1 // indirect
 	google.golang.org/protobuf v1.36.11 // indirect
 )

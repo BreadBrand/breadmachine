@@ -33,7 +33,7 @@ Module path: `github.com/BreadBrand/breadmachine`.
 
 ## Architecture
 
-`main.go` registers fifteen routes on the stdlib Go 1.22+ pattern-matching mux, one pattern per
+`main.go` registers sixteen routes on the stdlib Go 1.22+ pattern-matching mux, one pattern per
 method+path combination (method-specific patterns take precedence over same-path wildcards, and a
 mismatched method on an otherwise-matching path gets an automatic `405` + `Allow` header from the mux
 itself — no manual method switches needed in handlers):
@@ -51,6 +51,7 @@ itself — no manual method switches needed in handlers):
 - `DELETE /api/posts/{id}` — owner only, caller must own the post → `handlers.DeletePost`
 - `GET /api/preview/blog` and `GET /api/preview/blog/{$}` — HTML metadata page for the blog index, no auth → `handlers.GetBlogIndexPreview`
 - `GET /api/preview/blog/{slug}` — HTML metadata page (title, summary, category, Open Graph and Twitter tags) for one published post, no auth; drafts, unpublished and unknown slugs return `404`. Caddy routes link-preview bots on `/blog/*` here; humans never reach it. All text is escaped by `html/template` → `handlers.GetPostPreview`
+- `GET /api/preview/recipes/{id}` — HTML metadata page (recipe title, description cut to about 160 characters at a word boundary, Open Graph and Twitter tags, the site's generic image) for one saved recipe, no auth; unknown ids return `404`. Caddy routes link-preview bots on `/tab/recipes/*` here so shared recipe links show the recipe name; humans never reach it → `handlers.GetRecipePreview`
 - `GET /sitemap.xml` — sitemap of the public pages and published posts, no auth → `handlers.GetSitemap`
 
 **`handlers/`** — HTTP layer, one file per concern:
